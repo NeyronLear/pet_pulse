@@ -41,6 +41,7 @@ const jsonResponse = (status, body) => ({
 export async function loadApp({
   respond = () => [401, { detail: "Требуется вход." }],
   lang = "ru",
+  hash = "",
 } = {}) {
   const elements = new Map();
   const document = {
@@ -62,7 +63,7 @@ export async function loadApp({
     window: { addEventListener() {} },
     // язык страницы: i18n.js читает PETPULSE_LANG и выставляет t/PETPULSE_LOCALE
     PETPULSE_LANG: lang,
-    location: { hash: "", pathname: "/user/", search: "", reload() {} },
+    location: { hash, pathname: "/user/", search: "", reload() {} },
     // как браузер: replaceState без «#» убирает hash со страницы
     history: {
       replaceState(_state, _title, url) {

@@ -1494,6 +1494,7 @@ const actions = {
   logout: async () => {
     await forgetPushSubscription();
     await auth.logout();
+    goHome();
     showGuest();
   },
   "tamagochi-create": async () => {
@@ -1681,7 +1682,9 @@ async function forgetPushSubscription() {
 
 // ---------- Вход, регистрация и выход ----------
 
-// Сайт всегда открывается с главной: адрес страницы в hash сбрасываем.
+// Сброс открытого раздела на главную (выход, истёкшая сессия, конец тура).
+// При обычной загрузке и перезагрузке (в том числе при смене языка) hash
+// сохраняется, чтобы пользователь оставался на открытой странице.
 function goHome() {
   history.replaceState(null, "", location.pathname + location.search);
 }
@@ -1698,7 +1701,6 @@ function showGuest() {
   $("#account-name").textContent = t("Гость");
   $("#account-email").textContent = t("Войдите или зарегистрируйтесь");
   $("#admin-link").hidden = true;
-  goHome();
   render();
 }
 
@@ -1714,6 +1716,7 @@ function hideAuth() {
 // Сессия могла закончиться посреди работы: любой 401 возвращает на главную с окном входа.
 function isUnauthorized(error) {
   if (error.status !== 401) return false;
+  goHome();
   showGuest();
   showAuth("login");
   toast(t("Сессия закончилась. Войдите снова."));
@@ -1938,7 +1941,8 @@ async function init() {
     month: "long",
     year: "numeric",
   });
-  goHome();
+  // hash из адреса не сбрасываем: после перезагрузки (смена языка)
+  // остаёмся на открытой странице, а без hash currentPage() вернёт «home».
   try {
     await startApp(await auth.me());
   } catch (error) {

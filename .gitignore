@@ -505,6 +505,7 @@ $RECYCLE.BIN/
 .vscode
 .opencode
 docs
+nginx/local.conf
 
 deploy*
 migrations*

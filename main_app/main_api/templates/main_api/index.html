@@ -23,24 +23,6 @@
         <button type="button" class="icon auth-close" data-action="auth-close" aria-label="{% trans 'Закрыть окно' %}" title="{% trans 'Закрыть' %}">×</button>
         <a class="logo"><img src="{% static 'img/logo.jpeg' %}" alt=""> PetPulse</a>
         <p class="slogan">{% trans "Профессионально. Бережно. С любовью." %}</p>
-        <div class="lang-switch" role="group" aria-label="{% trans 'Язык интерфейса' %}">
-          <button
-            type="button"
-            data-action="set-lang"
-            data-lang="ru"
-            class="{% if LANGUAGE_CODE == 'ru' %}active{% endif %}"
-            aria-pressed="{% if LANGUAGE_CODE == 'ru' %}true{% else %}false{% endif %}"
-            title="Русский"
-          >RU</button>
-          <button
-            type="button"
-            data-action="set-lang"
-            data-lang="en"
-            class="{% if LANGUAGE_CODE == 'en' %}active{% endif %}"
-            aria-pressed="{% if LANGUAGE_CODE == 'en' %}true{% else %}false{% endif %}"
-            title="English"
-          >EN</button>
-        </div>
         <div class="filters auth-tabs">
           <button type="button" class="filter active" data-action="auth-mode" data-mode="login" aria-pressed="true">{% trans "Вход" %}</button>
           <button type="button" class="filter" data-action="auth-mode" data-mode="register" aria-pressed="false">{% trans "Регистрация" %}</button>
@@ -117,6 +99,18 @@
     <div class="workspace">
       <header>
         <time id="today"></time>
+        <a id="admin-link" class="button light" href="/admin/" hidden>{% trans "Админка" %}</a>
+        <div class="account">
+          <span class="avatar" id="account-initial" aria-hidden="true"></span>
+          <a class="account-body" href="#profile" title="{% trans 'Открыть профиль' %}">
+            <strong id="account-name"></strong>
+            <small id="account-email"></small>
+          </a>
+        </div>
+      </header>
+      <main id="main"></main>
+      <footer>
+        PetPulse · {% trans "С заботой о тех, кто рядом" %}
         <div class="lang-switch" role="group" aria-label="{% trans 'Язык интерфейса' %}">
           <button
             type="button"
@@ -135,19 +129,6 @@
             title="English"
           >EN</button>
         </div>
-        <a id="admin-link" class="button light" href="/admin/" hidden>{% trans "Админка" %}</a>
-        <div class="account">
-          <span class="avatar" id="account-initial" aria-hidden="true"></span>
-          <a class="account-body" href="#profile" title="{% trans 'Открыть профиль' %}">
-            <strong id="account-name"></strong>
-            <small id="account-email"></small>
-          </a>
-        </div>
-      </header>
-      <main id="main"></main>
-      <footer>
-        PetPulse · {% trans "С заботой о тех, кто рядом" %}
-        <span>{% trans "Забота, которую чувствует каждый хвостик" %}</span>
       </footer>
     </div>
     <dialog id="editor" aria-labelledby="dialog-title">

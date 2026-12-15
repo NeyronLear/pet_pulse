@@ -118,7 +118,16 @@ docker compose up
 
 При старте контейнер сам применяет миграции, собирает статику и запускает gunicorn на порту `8000`. Healthcheck проверяет `/user/test`. База и медиа живут в named volume (`db`, `media`).
 
-Настроенный как в проде, compose также поднимает nginx на `80`/`443` (прокси на Django, выполняет `default.conf.template`). HTTPS-серверу nginx нужны сертификаты Let's Encrypt (`scripts/setup_ssl.sh` на сервере), без них сайт через compose не откроется – для локальной проверки пользуйтесь `runserver`.
+Настроенный как в проде, compose также поднимает nginx на `80`/`443` (прокси на Django, выполняет `default.conf.template`). HTTPS-серверу nginx нужны сертификаты Let's Encrypt (`scripts/setup_ssl.sh` на сервере), без них сайт через compose не откроется.
+
+Для локального запуска по HTTP (без SSL и без сертификатов) используйте override `compose.local.yaml` — nginx слушает только `80` и работает по `nginx/local.conf`:
+
+```bash
+cp .env.example .env
+docker compose -f docker-compose.yml -f compose.local.yaml up --build
+```
+
+Сайт откроется на `http://localhost/`.
 
 ## Переменные окружения
 

@@ -5,6 +5,8 @@ import logging
 from datetime import date
 from decimal import Decimal, InvalidOperation
 
+from django import forms
+from django.conf import settings
 from django.contrib.auth import (
     authenticate,
     get_user_model,
@@ -12,8 +14,6 @@ from django.contrib.auth import (
     logout,
     update_session_auth_hash,
 )
-from django import forms
-from django.conf import settings
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 from django.http import HttpRequest, HttpResponse, JsonResponse
@@ -28,7 +28,15 @@ from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.generic import View
 
 from .demo import seed_demo
-from .models import Food, History, MedCard, Pet, PushSubscription, Tamagochi, WeightEntry
+from .models import (
+    Food,
+    History,
+    MedCard,
+    Pet,
+    PushSubscription,
+    Tamagochi,
+    WeightEntry,
+)
 from .push import push_enabled
 
 logger = logging.getLogger(__name__)
@@ -285,7 +293,7 @@ class MainView(View):
 
 # ---------- Фото питомца (/pet_photo/<pet_id>) ----------
 
-PHOTO_MAX_SIZE = 10 * 1024 * 1024 # 10 МБ
+PHOTO_MAX_SIZE = 10 * 1024 * 1024  # 10 МБ
 
 
 class PetPhotoForm(forms.Form):
@@ -447,9 +455,7 @@ class JudgeLoginView(View):
         except Exception:
             logger.exception("Не удалось заполнить демо-данные для %s", user.username)
         login(request, user, backend="django.contrib.auth.backends.ModelBackend")
-        return _set_language_cookie(
-            JsonResponse(user_to_json(user)), user.language
-        )
+        return _set_language_cookie(JsonResponse(user_to_json(user)), user.language)
 
 
 class LanguageView(View):
@@ -697,13 +703,16 @@ class MedcardView(LoginRequiredJsonMixin, View):
 
 # ---------- Замеры веса (RESOURCES.weights.path === "/weight/<pet_id>") ----------
 
+
 def _remember_weight(pet: Pet, weight):
     """Сохранённый в медкарте вес — это замер на день сохранения:
     он же попадает в график динамики веса (один замер на дату)."""
     if weight in ("", None):
         return
     WeightEntry.objects.update_or_create(
-        pet=pet, date=date.today(), defaults={"weight": weight},
+        pet=pet,
+        date=date.today(),
+        defaults={"weight": weight},
     )
 
 
@@ -729,7 +738,9 @@ class WeightView(LoginRequiredJsonMixin, View):
 
         try:
             # число из JSON (4.95) у Decimal даёт длинный хвост, поэтому вес — всегда строка
-            entry = WeightEntry(pet=pet, weight=str(data.get("weight")), date=_date(data.get("date")))
+            entry = WeightEntry(
+                pet=pet, weight=str(data.get("weight")), date=_date(data.get("date"))
+            )
         except ValueError:
             return bad_request(_("Неверный формат даты."))
         return _save(entry) or JsonResponse(weight_to_json(entry), status=201)
