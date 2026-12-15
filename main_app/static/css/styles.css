@@ -570,6 +570,55 @@ p {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+/* выбор питомца в истории: аватарка + имя */
+.pet-tabs .filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+/* лента истории питомца: вертикальная линия и точки у записей */
+.timeline {
+  position: relative;
+  padding-left: 22px;
+}
+.timeline::before {
+  content: "";
+  position: absolute;
+  left: 5px;
+  top: 6px;
+  bottom: 6px;
+  width: 2px;
+  background: var(--line);
+}
+.timeline-item {
+  position: relative;
+}
+.timeline-item::before {
+  content: "";
+  position: absolute;
+  left: -22px;
+  top: 24px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--green);
+  border: 2px solid white;
+  box-shadow: 0 0 0 2px var(--mint);
+}
+.timeline-item.medicine::before {
+  background: #d7a22f;
+  box-shadow: 0 0 0 2px var(--yellow);
+}
+.record-field {
+  margin: 6px 0;
+}
+.record-field b {
+  color: var(--ink);
+}
+.record-next {
+  color: var(--green) !important;
+  font-weight: bold;
+}
 .badge {
   border-radius: 999px;
   background: var(--mint);

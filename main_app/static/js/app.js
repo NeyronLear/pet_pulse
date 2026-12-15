@@ -419,6 +419,8 @@ const nextEventFor = (petId) =>
 const ui = {
   day: todayKey(),
   foodFilter: "Все",
+  historyPet: null,
+  historyType: "Все",
   editing: null,
   // Недозаполненная форма медкарты: пока в окне открыт редактор замера веса.
   pendingMedcard: null,
@@ -638,8 +640,23 @@ function petCard(pet) {
 
 // ---------- Страница «Здоровье» ----------
 
+// Питомец, чья история открыта: выбранный или первый в списке.
+function historyPet() {
+  return (
+    state.pets.find((pet) => sameId(pet.id, ui.historyPet)) ?? state.pets[0] ?? null
+  );
+}
+
 function healthView() {
-  const records = [...state.health].sort((a, b) => b.date.localeCompare(a.date));
+  const pet = historyPet();
+  const petRecords = state.health.filter((record) => sameId(record.pet, pet?.id));
+  const records = petRecords
+    .filter((record) => ui.historyType === "Все" || record.type === ui.historyType)
+    .sort((a, b) => byDateTime(b, a));
+  // «Все» плюс типы из HISTORY_TYPES, которые реально есть в истории питомца
+  const filters = ["Все", ...HISTORY_TYPES.map(([value]) => value)].filter(
+    (type) => type === "Все" || petRecords.some((record) => record.type === type),
+  );
   return html`
     ${pageHeading({
       title: t("Здоровье в деталях"),
@@ -649,16 +666,39 @@ function healthView() {
     })}
     <div class="notice">${t("Личная карта наблюдений не заменяет консультацию ветеринара.")}</div>
     ${
-      state.pets.length
+      pet
         ? html`
-            <p class="day-label">${t("МЕДКАРТЫ")}</p>
-            <div class="pet-grid">${state.pets.map(medCard)}</div>
-            <p class="day-label">${t("ИСТОРИЯ")}</p>`
-        : ""
-    }
-    ${
-      records.length
-        ? records.map(healthRecord)
+            <div class="filters pet-tabs" role="group" aria-label="${t("Питомец")}">
+              ${state.pets.map(
+                (item) => html`<button
+                  class="filter ${sameId(item.id, pet.id) && "active"}"
+                  data-action="select-history-pet"
+                  data-pet="${item.id}"
+                  aria-pressed="${String(sameId(item.id, pet.id))}"
+                >${petAvatar(item, "small")} ${item.name}</button>`,
+              )}
+            </div>
+            ${medCard(pet)}
+            <p class="day-label">${t("ИСТОРИЯ ПИТОМЦА")}</p>
+            <div class="filters" role="group" aria-label="${t("Тип записи")}">
+              ${filters.map(
+                (type) => html`<button
+                  class="filter ${ui.historyType === type && "active"}"
+                  data-action="filter-history"
+                  data-filter="${type}"
+                  aria-pressed="${String(ui.historyType === type)}"
+                >${t(type)}</button>`,
+              )}
+            </div>
+            ${
+              records.length
+                ? html`<div class="timeline">${records.map(healthRecord)}</div>`
+                : emptyCard(
+                    petRecords.length
+                      ? t("Нет записей с выбранным типом.")
+                      : t("У этого питомца пока нет записей здоровья."),
+                  )
+            }`
         : emptyCard(t("Пока нет записей здоровья."))
     }`;
 }
@@ -712,15 +752,19 @@ function medCard(pet) {
 }
 
 function healthRecord(record) {
+  const isMedicine = record.type === "Препарат";
   return html`
-    <article class="card record">
+    <article class="card record timeline-item ${isMedicine && "medicine"}">
       <div class="section-head">
         <span class="eyebrow">${petTag(record.pet)} · ${t(record.type)}</span>
-        <span class="muted">${formatDate(record.date)}</span>
+        <span class="muted">${formatDate(record.date)}${record.time && ` · ${record.time}`}</span>
       </div>
       <h2>${record.title}</h2>
-      <p>${record.note}</p>
+      ${record.note && html`<p class="record-field"><b>${t("Причина и наблюдения:")}</b> ${record.note}</p>`}
+      ${record.vet_conclusion && html`<p class="record-field"><b>${t("Что сделано:")}</b> ${record.vet_conclusion}</p>`}
+      ${record.next_date && html`<p class="record-next">${t("Следующая дата:")} ${formatDate(record.next_date)}</p>`}
       <div class="actions">
+        <button class="button light" data-action="edit" data-kind="health" data-id="${record.id}">${t("Изменить")}</button>
         <button class="button-danger" data-action="delete" data-bucket="history" data-id="${record.id}">${t("Удалить запись")}</button>
       </div>
     </article>`;
@@ -1091,12 +1135,21 @@ function selectField(name, label, options, selected) {
     </div>`;
 }
 
-const petField = () =>
-  selectField("pet", t("Питомец"), state.pets.map((pet) => [pet.id, pet.name]));
-const titleField = (label = t("Название")) =>
-  inputField("title", label, { required: true });
-const dateField = () =>
-  inputField("date", t("Дата"), { type: "date", value: todayKey(), required: true });
+const petField = (selected) =>
+  selectField(
+    "pet",
+    t("Питомец"),
+    state.pets.map((pet) => [pet.id, pet.name]),
+    selected != null ? String(selected) : undefined,
+  );
+const titleField = (label = t("Название"), value = "") =>
+  inputField("title", label, { required: true, value });
+const dateField = (value) =>
+  inputField("date", t("Дата"), {
+    type: "date",
+    value: value || todayKey(),
+    required: true,
+  });
 const textareaField = (name, label, value = "") => html`
   <div class="field">
     <label for="field-${name}">${label}</label>
@@ -1190,12 +1243,21 @@ const EDITORS = {
     bucket: "history",
     defaults: () => ({ done: true }),
     title: () => t("Запись о здоровье"),
-    fields: () => [
-      petField(),
-      titleField(),
-      dateField(),
-      selectField("type", t("Тип записи"), HISTORY_TYPES),
-      noteField(),
+    fields: (item = {}) => [
+      petField(item.pet),
+      titleField(t("Название"), item.title ?? ""),
+      dateField(item.date),
+      selectField("type", t("Тип записи"), HISTORY_TYPES, item.type),
+      textareaField("note", t("Причина и наблюдения"), item.note ?? ""),
+      textareaField(
+        "vet_conclusion",
+        t("Что сделано и заключение"),
+        item.vet_conclusion ?? "",
+      ),
+      inputField("next_date", t("Следующая дата (необязательно)"), {
+        type: "date",
+        value: item.next_date ?? "",
+      }),
     ],
   },
   food: {
@@ -1437,6 +1499,14 @@ const actions = {
     ui.foodFilter = filter;
     render();
   },
+  "select-history-pet": ({ pet }) => {
+    ui.historyPet = pet;
+    render();
+  },
+  "filter-history": ({ filter }) => {
+    ui.historyType = filter;
+    render();
+  },
   "toggle-done": async ({ id }, button) => {
     const item = findById(state.history, id);
     if (!item) return;
@@ -1517,7 +1587,13 @@ const actions = {
 // Гость может смотреть сайт: переходить по страницам, листать дни и фильтры.
 // Всё, что меняет данные, и профиль вместо действия предлагают зарегистрироваться.
 // Перехват в фазе capture срабатывает раньше остальных обработчиков кликов.
-const GUEST_ACTIONS = new Set(["select-day", "filter-food", "set-lang"]);
+const GUEST_ACTIONS = new Set([
+  "select-day",
+  "filter-food",
+  "select-history-pet",
+  "filter-history",
+  "set-lang",
+]);
 
 function allowedForGuest(element) {
   if (element.matches("a[href^='#']")) return element.hash !== "#profile";
