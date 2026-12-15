@@ -7,22 +7,23 @@
 
 from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand, CommandError
+from django.utils.translation import gettext as _
 
 from main_api.demo import seed_demo
 
 
 class Command(BaseCommand):
-    help = "Заполняет аккаунты жюри демо-питомцами, историей, весом и питанием"
+    help = _("Заполняет аккаунты жюри демо-питомцами, историей, весом и питанием")
 
     def add_arguments(self, parser):
         parser.add_argument(
             "--user",
-            help="Логин аккаунта, который нужно заполнить (по умолчанию — все judge-*)",
+            help=_("Логин аккаунта, который нужно заполнить (по умолчанию — все judge-*)"),
         )
         parser.add_argument(
             "--reset",
             action="store_true",
-            help="Удалить питомцев аккаунта и заполнить заново",
+            help=_("Удалить питомцев аккаунта и заполнить заново"),
         )
 
     def handle(self, *args, **options):
@@ -30,14 +31,14 @@ class Command(BaseCommand):
         if options["user"]:
             users = list(User.objects.filter(username=options["user"]))
             if not users:
-                raise CommandError(f"Аккаунт {options['user']} не найден.")
+                raise CommandError(_("Аккаунт %(username)s не найден.") % {"username": options["user"]})
         else:
             users = list(
                 User.objects.filter(username__startswith="judge-").order_by("id")
             )
             if not users:
                 self.stdout.write(
-                    "Аккаунтов жюри пока нет. Укажите --user или войдите через «Вход для жюри»."
+                    _("Аккаунтов жюри пока нет. Укажите --user или войдите через «Вход для жюри».")
                 )
                 return
 
@@ -47,13 +48,14 @@ class Command(BaseCommand):
             result = seed_demo(user)
             if result is None:
                 self.stdout.write(
-                    f"{user.username}: данные уже есть — пропуск "
-                    "(--reset, чтобы заменить)."
+                    _("%(username)s: данные уже есть — пропуск (--reset, чтобы заменить).")
+                    % {"username": user.username}
                 )
                 continue
             self.stdout.write(
-                f"{user.username}: питомцев — {result['pets']}, "
-                f"замеров веса — {result['weights']}, "
-                f"записей здоровья — {result['history']}, "
-                f"записей о питании — {result['food']}"
+                _(
+                    "%(username)s: питомцев — %(pets)s, замеров веса — %(weights)s, "
+                    "записей здоровья — %(history)s, записей о питании — %(food)s"
+                )
+                % {"username": user.username, **result}
             )

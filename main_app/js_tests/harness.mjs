@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import vm from "node:vm";
 
 const APP_JS = new URL("../static/js/app.js", import.meta.url);
+const I18N_JS = new URL("../static/js/i18n.js", import.meta.url);
 
 // Элемент-заглушка: принимает любые свойства, которые app.js выставляет при старте.
 class FakeElement {
@@ -37,7 +38,10 @@ const jsonResponse = (status, body) => ({
 
 // Возвращает объект с функциями и состоянием app.js и журналом запросов fetch.
 // respond(method, url, options) → [status, body] — как сервер отвечает на запрос.
-export async function loadApp({ respond = () => [401, { detail: "Требуется вход." }] } = {}) {
+export async function loadApp({
+  respond = () => [401, { detail: "Требуется вход." }],
+  lang = "ru",
+} = {}) {
   const elements = new Map();
   const document = {
     cookie: "csrftoken=test-token",
@@ -56,7 +60,9 @@ export async function loadApp({ respond = () => [401, { detail: "Требует�
   const context = {
     document,
     window: { addEventListener() {} },
-    location: { hash: "", pathname: "/user/", search: "" },
+    // язык страницы: i18n.js читает PETPULSE_LANG и выставляет t/PETPULSE_LOCALE
+    PETPULSE_LANG: lang,
+    location: { hash: "", pathname: "/user/", search: "", reload() {} },
     // как браузер: replaceState без «#» убирает hash со страницы
     history: {
       replaceState(_state, _title, url) {
@@ -90,6 +96,7 @@ export async function loadApp({ respond = () => [401, { detail: "Требует�
     URL,
   };
   vm.createContext(context);
+  vm.runInContext(readFileSync(I18N_JS, "utf8"), context, { filename: "i18n.js" });
   vm.runInContext(readFileSync(APP_JS, "utf8"), context, { filename: "app.js" });
   // init() ждёт ответ на /auth/me — даём промисам завершиться
   await new Promise((resolve) => setImmediate(resolve));
@@ -103,6 +110,7 @@ export async function loadApp({ respond = () => [401, { detail: "Требует�
     drawLineChart, drawWeightCharts, reloadWeights,
     TOUR_STEPS, startTour, endTour, nextTourStep, prevTourStep,
     maybeStartTour, tourSeen, location, localStorage,
+    t, PETPULSE_LANG, PETPULSE_LOCALE,
   })`, context);
   return { app, fetchCalls, $: (selector) => document.querySelector(selector) };
 }

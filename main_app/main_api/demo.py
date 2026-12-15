@@ -11,6 +11,7 @@ from datetime import time, timedelta
 from decimal import Decimal
 
 from django.utils import timezone
+from django.utils.translation import gettext as _
 
 from .models import Food, History, MedCard, Pet, Tamagochi, WeightEntry
 
@@ -58,12 +59,14 @@ def _create_history(pet: Pet, today, records: list) -> None:
     for record in records:
         History.objects.create(
             pet=pet,
+            # type — значение из TYPE_CHOICES (хранится по-русски), а заголовок,
+            # заметки и заключение — свободный текст, его переводим.
             type=record.get("type", "Другое"),
-            title=record["title"],
+            title=_(record["title"]),
             date=today + timedelta(days=record["offset"]),
             time=record.get("time"),
-            note=record.get("note", ""),
-            vet_conclusion=record.get("conclusion", ""),
+            note=_(record.get("note", "")),
+            vet_conclusion=_(record.get("conclusion", "")),
             next_date=(
                 today + timedelta(days=record["next_offset"])
                 if "next_offset" in record
@@ -77,24 +80,31 @@ def _create_food(pet: Pet, today, items: list) -> None:
     for item in items:
         Food.objects.create(
             pet=pet,
-            name=item["name"],
+            name=_(item["name"]),
             date=today - timedelta(days=item["days_ago"]),
             preference=item.get("preference", ""),
             status=item.get("status", "Наблюдать"),
-            reaction=item.get("reaction", ""),
-            note=item.get("note", ""),
+            reaction=_(item.get("reaction", "")),
+            note=_(item.get("note", "")),
         )
 
 
 def _create_pet(owner, today, spec: dict) -> Pet:
     pet = Pet.objects.create(
         owner=owner,
-        name=spec["name"],
+        name=_(spec["name"]),
         species=spec["species"],
-        breed=spec["breed"],
+        breed=_(spec["breed"]),
         birth_date=today - timedelta(days=spec["age_days"]),
     )
-    MedCard.objects.create(pet=pet, **spec["card"])
+    card = spec["card"]
+    MedCard.objects.create(
+        pet=pet,
+        weight=card["weight"],
+        allergies=_(card["allergies"]),
+        chronic_conditions=_(card["chronic_conditions"]),
+        notes=_(card["notes"]),
+    )
     WeightEntry.objects.bulk_create(
         [
             WeightEntry(
@@ -309,7 +319,7 @@ def seed_demo(user, today=None) -> dict | None:
 
     # Виртуальный питомец — часть демо: его видно на каждой странице.
     if not Tamagochi.objects.filter(owner=user).exists():
-        Tamagochi.objects.create(owner=user, name="Мурзик", type="cat")
+        Tamagochi.objects.create(owner=user, name=_("Мурзик"), type="cat")
 
     return {
         "pets": Pet.objects.filter(owner=user).count(),

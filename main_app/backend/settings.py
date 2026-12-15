@@ -46,6 +46,7 @@ INSTALLED_APPS = [
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
+    "django.middleware.locale.LocaleMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
@@ -97,7 +98,20 @@ AUTH_PASSWORD_VALIDATORS = [
 ]
 
 
-LANGUAGE_CODE = "ru-RU"
+LANGUAGE_CODE = "ru"
+
+# Языки интерфейса. Русский — исходный: строки в коде написаны по-русски,
+# английский перевод лежит в main_app/locale/en/LC_MESSAGES/django.po.
+LANGUAGES = [
+    ("ru", "Русский"),
+    ("en", "English"),
+]
+
+LOCALE_PATHS = [BASE_DIR / "locale"]
+
+# Cookie с выбранным языком читает LocaleMiddleware; переключатель в шапке
+# сайта обновляет и её, и поле User.language (нужно для push-рассылки).
+LANGUAGE_COOKIE_AGE = 60 * 60 * 24 * 365
 
 TIME_ZONE = "UTC"
 

@@ -509,3 +509,11 @@ docs
 deploy*
 migrations*
 !/scripts/
+
+# английский каталог перевода компилируется в .mo и коммитится (в образе нет gettext)
+!main_app/locale/**/*.mo
+
+# миграции main_api коммитим: Dockerfile делает makemigrations при старте,
+# и на существующей БД новая миграция (User.language) должна примениться
+!main_app/main_api/migrations/
+!main_app/main_api/migrations/*.py

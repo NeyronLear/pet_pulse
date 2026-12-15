@@ -10,7 +10,9 @@ import json
 from datetime import date, timedelta
 
 import pytest
+from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.utils import translation
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.db import IntegrityError, transaction
@@ -1203,6 +1205,7 @@ class TestProfile:
             "last_name",
             "date_joined",
             "is_staff",
+            "language",
         }
         assert data["date_joined"] == owner.date_joined.date().isoformat()
 
@@ -2097,3 +2100,190 @@ class TestJudgeDemoData:
         assert response.status_code == 201
         user = get_user_model().objects.get(username="новый")
         assert not Pet.objects.filter(owner=user).exists()
+
+
+# ---------- Локализация RU/EN ----------
+
+LANGUAGE_URL = "/user/auth/language"
+
+
+@pytest.fixture
+def collect_reminders():
+    from main_api.management.commands.send_reminders import collect_reminders as fn
+
+    return fn
+
+
+class TestLanguageSwitch:
+    def test_guest_switch_sets_cookie(self, anon):
+        response = anon.post(LANGUAGE_URL, {"language": "en"})
+
+        assert response.status_code == 200
+        assert response.json() == {"language": "en"}
+        assert response.cookies[settings.LANGUAGE_COOKIE_NAME].value == "en"
+
+    def test_switch_saves_user_language(self, api, owner):
+        response = api.post(LANGUAGE_URL, {"language": "en"})
+
+        assert response.status_code == 200
+        assert response.cookies[settings.LANGUAGE_COOKIE_NAME].value == "en"
+        owner.refresh_from_db()
+        assert owner.language == "en"
+        assert api.get(ME).json()["language"] == "en"
+
+    @pytest.mark.parametrize("language", ["de", "", None, 1])
+    def test_rejects_unsupported_language(self, anon, language):
+        response = anon.post(LANGUAGE_URL, {"language": language})
+
+        assert response.status_code == 400
+        assert response.json()["detail"] == "Язык не поддерживается."
+
+    def test_invalid_json_in_english(self, anon):
+        client = Client(HTTP_ACCEPT_LANGUAGE="en")
+        response = client.post(
+            LANGUAGE_URL,
+            data="{not json",
+            content_type="application/json",
+            HTTP_ACCEPT="application/json",
+        )
+
+        assert response.status_code == 400
+        assert response.json()["detail"] == "Invalid JSON."
+
+    def test_register_in_english_saves_language(self):
+        client = Client(HTTP_ACCEPT_LANGUAGE="en")
+        response = client.post(
+            REGISTER,
+            data=json.dumps(register_body()),
+            content_type="application/json",
+            HTTP_ACCEPT="application/json",
+        )
+
+        assert response.status_code == 201
+        assert response.json()["language"] == "en"
+        assert response.cookies[settings.LANGUAGE_COOKIE_NAME].value == "en"
+        assert get_user_model().objects.get(username="anna").language == "en"
+
+    def test_me_sets_cookie_from_saved_language(self, owner):
+        owner.language = "en"
+        owner.save(update_fields=["language"])
+        response = logged_in(owner).get(ME)
+
+        assert response.json()["language"] == "en"
+        assert response.cookies[settings.LANGUAGE_COOKIE_NAME].value == "en"
+
+    def test_login_switches_cookie_to_user_language(self, member):
+        member.language = "en"
+        member.save(update_fields=["language"])
+        client = Client(HTTP_ACCEPT_LANGUAGE="ru")
+        response = client.post(
+            LOGIN,
+            data=json.dumps({"login": "anna", "password": PASSWORD}),
+            content_type="application/json",
+            HTTP_ACCEPT="application/json",
+        )
+
+        assert response.status_code == 200
+        assert response.cookies[settings.LANGUAGE_COOKIE_NAME].value == "en"
+
+    def test_judge_login_in_english_creates_english_account(self):
+        client = Client(HTTP_ACCEPT_LANGUAGE="en")
+        response = client.post(
+            JUDGE,
+            data=json.dumps({"name": "John"}),
+            content_type="application/json",
+            HTTP_ACCEPT="application/json",
+        )
+
+        assert response.status_code == 200
+        assert response.json()["language"] == "en"
+        user = get_user_model().objects.get(username="judge-john")
+        assert user.language == "en"
+        assert sorted(user.pets.values_list("name", flat=True)) == [
+            "Barsik",
+            "Bublik",
+        ]
+
+
+class TestLocalizedApi:
+    def test_unauthorized_error_in_english_by_header(self):
+        client = Client(HTTP_ACCEPT_LANGUAGE="en")
+        response = client.get(MAIN, HTTP_ACCEPT="application/json")
+
+        assert response.status_code == 401
+        assert response.json()["detail"] == "Sign-in required."
+
+    def test_error_in_english_by_cookie(self):
+        client = Client()
+        client.cookies[settings.LANGUAGE_COOKIE_NAME] = "en"
+        response = client.post(
+            LOGIN,
+            data=json.dumps({"login": "nobody", "password": "wrong"}),
+            content_type="application/json",
+            HTTP_ACCEPT="application/json",
+        )
+
+        assert response.status_code == 400
+        assert response.json()["detail"] == "Invalid username or password."
+
+    def test_template_language_and_switcher(self):
+        ru = Client().get(MAIN).content.decode()
+        assert 'window.PETPULSE_LANG = "ru"' in ru
+        assert "Профессионально. Бережно. С любовью." in ru
+        assert 'data-action="set-lang"' in ru
+        assert "js/i18n.js" in ru
+
+        en = Client(HTTP_ACCEPT_LANGUAGE="en").get(MAIN).content.decode()
+        assert 'window.PETPULSE_LANG = "en"' in en
+        assert "Professional. Gentle. With love." in en
+        assert "Мои питомцы" not in en  # русских подписей в шаблоне не осталось
+
+    def test_model_labels_follow_language(self):
+        user_model = get_user_model()
+        with translation.override("en"):
+            assert str(History._meta.verbose_name) == "History entry"
+            assert str(user_model._meta.get_field("language").verbose_name) == (
+                "Interface language"
+            )
+            labels = dict(History._meta.get_field("type").choices)
+            # значение для БД/API остаётся русским, переводится только подпись
+            assert labels["Вакцинация"] == "Vaccination"
+        # test Client оставляет активным язык последнего запроса, поэтому явно
+        # переключаемся на русский
+        with translation.override("ru"):
+            assert str(History._meta.verbose_name) == "Запись истории"
+            assert str(History._meta.get_field("type").choices[0][1]) == "Вакцинация"
+
+    def test_demo_data_in_english(self, owner):
+        with translation.override("en"):
+            seed_demo(owner, today=TODAY)
+
+        assert sorted(owner.pets.values_list("name", flat=True)) == [
+            "Barsik",
+            "Bublik",
+        ]
+        barsik = owner.pets.get(name="Barsik")
+        assert barsik.species == "Кот"
+        assert barsik.breed == "British Shorthair"
+        assert "Comprehensive vaccination" in set(
+            barsik.history.values_list("title", flat=True)
+        )
+        assert Food.objects.filter(pet=barsik, name="Boiled chicken").exists()
+        assert owner.tamagochi.name == "Murzik"
+
+    def test_reminders_in_user_language(self, collect_reminders):
+        user_en = get_user_model().objects.create(
+            username="enuser", email="en@example.com", language="en"
+        )
+        pet_en = Pet.objects.create(owner=user_en, name="Barsik")
+        History.objects.create(pet=pet_en, title="Walk", date=TODAY)
+        user_ru = get_user_model().objects.create(
+            username="ruuser", email="ru@example.com"
+        )
+        pet_ru = Pet.objects.create(owner=user_ru, name="Барсик")
+        History.objects.create(pet=pet_ru, title="Прогулка", date=TODAY)
+
+        reminders = collect_reminders(TODAY)
+
+        assert reminders[user_en] == ["Today: Walk (Barsik)"]
+        assert reminders[user_ru] == ["Сегодня: Прогулка (Барсик)"]

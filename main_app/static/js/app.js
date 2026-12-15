@@ -46,7 +46,7 @@ const toDateKey = (date) =>
   `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 const todayKey = () => toDateKey(new Date());
 const formatDate = (dateKey) =>
-  new Date(`${dateKey}T12:00:00`).toLocaleDateString("ru-RU", {
+  new Date(`${dateKey}T12:00:00`).toLocaleDateString(PETPULSE_LOCALE, {
     day: "numeric",
     month: "short",
   });
@@ -57,7 +57,8 @@ const sameId = (a, b) => String(a) === String(b);
 const findById = (items, id) => items.find((item) => sameId(item.id, id));
 
 const initial = (name) => Array.from(name)[0] ?? "";
-const plainOptions = (...values) => values.map((value) => [value, value]);
+// value остаётся прежним (его ждёт API), переводится только подпись
+const plainOptions = (...values) => values.map((value) => [value, t(value)]);
 const byDateTime = (a, b) =>
   `${a.date}${a.time || ""}`.localeCompare(`${b.date}${b.time || ""}`);
 
@@ -319,6 +320,7 @@ const auth = {
   judgeLogin: (body) => request("POST", "/auth/judge", body),
   register: (body) => request("POST", "/auth/register", body),
   logout: () => request("POST", "/auth/logout"),
+  setLanguage: (language) => request("POST", "/auth/language", { language }),
 };
 
 // Подписка браузера на push хранится на сервере — по ней main_api/push.py шлёт напоминания.
@@ -366,12 +368,14 @@ async function removeItem(bucket, id) {
   state[bucket] = state[bucket].filter((x) => !sameId(x.id, id));
 }
 
-const petName = (id) => findById(state.pets, id)?.name ?? "Питомец не найден";
+const petName = (id) => findById(state.pets, id)?.name ?? t("Питомец не найден");
 
 // ---------- Сводка по питомцу ----------
 
 // Русские формы числительного: 1 год, 2 года, 5 лет.
-const plural = (n, [one, few, many]) => {
+const plural = (n, [one, few, many], enForms) => {
+  // для английского форм две: 1 year — 2 years
+  if (PETPULSE_LANG === "en" && enForms) return n === 1 ? enForms[0] : enForms[1];
   const mod10 = n % 10;
   const mod100 = n % 100;
   if (mod10 === 1 && mod100 !== 11) return one;
@@ -387,19 +391,19 @@ function petAge(pet) {
   let months =
     (now.getFullYear() - born.getFullYear()) * 12 + now.getMonth() - born.getMonth();
   if (now.getDate() < born.getDate()) months -= 1;
-  if (months <= 0) return "меньше месяца";
+  if (months <= 0) return t("меньше месяца");
   const years = Math.floor(months / 12);
   const rest = months % 12;
   return [
-    years && `${years} ${plural(years, ["год", "года", "лет"])}`,
-    rest && `${rest} ${plural(rest, ["месяц", "месяца", "месяцев"])}`,
+    years && `${years} ${plural(years, ["год", "года", "лет"], ["year", "years"])}`,
+    rest && `${rest} ${plural(rest, ["месяц", "месяца", "месяцев"], ["month", "months"])}`,
   ]
     .filter(Boolean)
     .join(" ");
 }
 
 const formatWeight = (value) =>
-  Number(value).toLocaleString("ru-RU", { maximumFractionDigits: 2 });
+  Number(value).toLocaleString(PETPULSE_LOCALE, { maximumFractionDigits: 2 });
 
 // Последний замер веса питомца: в state замеры идут по возрастанию даты.
 const lastWeight = (petId) => state.weights.filter((item) => sameId(item.pet, petId)).at(-1);
@@ -451,11 +455,11 @@ function eventRow(item) {
       <span class="symbol ${isMedicine && "yellow"}" aria-hidden="true">${isMedicine ? "◒" : "+"}</span>
       <div class="event-body">
         <strong>${item.title}</strong>
-        <small>${petTag(item.pet)} · ${item.type}</small>
+        <small>${petTag(item.pet)} · ${t(item.type)}</small>
       </div>
-      <small>${item.time || "Весь день"}</small>
+      <small>${item.time || t("Весь день")}</small>
       <button class="check" data-action="toggle-done" data-id="${item.id}"
-        aria-label="${item.done ? "Отменить выполнение" : "Отметить выполненным"}">${item.done ? "✓" : ""}</button>
+        aria-label="${item.done ? t("Отменить выполнение") : t("Отметить выполненным")}">${item.done ? "✓" : ""}</button>
     </div>`;
 }
 
@@ -465,7 +469,7 @@ const emptyCard = (text) => html`<div class="card empty">${text}</div>`;
 function eventList(items) {
   return items.length
     ? items.map(eventRow)
-    : html`<div class="empty">На этот день ничего не запланировано.<br>Можно просто побыть рядом.</div>`;
+    : html`<div class="empty">${t("На этот день ничего не запланировано.")}<br>${t("Можно просто побыть рядом.")}</div>`;
 }
 
 // ---------- Страница «Главная» ----------
@@ -473,37 +477,37 @@ function eventList(items) {
 function homeView() {
   return html`
     ${pageHeading({
-      title: "Хороший день для заботы",
-      note: "Всё важное о ваших любимцах под рукой.",
+      title: t("Хороший день для заботы"),
+      note: t("Всё важное о ваших любимцах под рукой."),
       kind: "event",
-      button: "Добавить напоминание",
+      button: t("Добавить напоминание"),
     })}
     <div class="dashboard">
       ${weekCard()}
       <div class="right">
         ${homePetsCard()}
         <div class="tip">
-          <strong>Немного внимания каждый день</strong>
-          <p>Наблюдайте за привычками питомца. Небольшие изменения помогут вовремя заметить важное.</p>
+          <strong>${t("Немного внимания каждый день")}</strong>
+          <p>${t("Наблюдайте за привычками питомца. Небольшие изменения помогут вовремя заметить важное.")}</p>
         </div>
       </div>
     </div>
     <div class="lower">
       <section class="card">
         <div class="section-head">
-          <h2>Здоровье</h2>
-          <a class="link" href="#health">История →</a>
+          <h2>${t("Здоровье")}</h2>
+          <a class="link" href="#health">${t("История")} →</a>
         </div>
         <div class="metric">${state.health.length}</div>
-        <p class="muted">записей в карте здоровья</p>
+        <p class="muted">${t("записей в карте здоровья")}</p>
       </section>
       <section class="card">
         <div class="section-head">
-          <h2>Питание</h2>
-          <a href="#food" class="link">Дневник →</a>
+          <h2>${t("Питание")}</h2>
+          <a href="#food" class="link">${t("Дневник")} →</a>
         </div>
         <div class="metric">${state.food.filter((item) => item.status === "Подошло").length} / ${state.food.length}</div>
-        <p class="muted">кормов с хорошей переносимостью</p>
+        <p class="muted">${t("кормов с хорошей переносимостью")}</p>
       </section>
     </div>`;
 }
@@ -515,18 +519,18 @@ function weekCard() {
     return { date, key: toDateKey(date) };
   });
   const dayLabel =
-    ui.day === todayKey() ? "СЕГОДНЯ" : formatDate(ui.day).toUpperCase();
+    ui.day === todayKey() ? t("СЕГОДНЯ") : formatDate(ui.day).toUpperCase();
 
   return html`
     <section class="card">
       <div class="section-head">
-        <h2>Ближайшая неделя</h2>
+        <h2>${t("Ближайшая неделя")}</h2>
         <span class="muted">${formatDate(days[0].key)} — ${formatDate(days[6].key)}</span>
       </div>
       <div class="week">${days.map(dayButton)}</div>
       <p class="day-label">${dayLabel}</p>
       ${eventList(state.events.filter((item) => item.date === ui.day))}
-      <a href="#reminders" class="link">Все напоминания →</a>
+      <a href="#reminders" class="link">${t("Все напоминания")} →</a>
     </section>`;
 }
 
@@ -537,7 +541,7 @@ function dayButton({ date, key }) {
   );
   return html`
     <button class="day ${isActive && "active"}" data-action="select-day" data-day="${key}" aria-pressed="${String(isActive)}">
-      <span>${date.toLocaleDateString("ru-RU", { weekday: "short" })}</span>
+      <span>${date.toLocaleDateString(PETPULSE_LOCALE, { weekday: "short" })}</span>
       <b>${date.getDate()}</b>
       <i class="${hasOpenEvents ? "" : "hidden"}"></i>
     </button>`;
@@ -547,13 +551,13 @@ function homePetsCard() {
   return html`
     <section class="card">
       <div class="section-head">
-        <h2>Мои питомцы</h2>
-        <button class="button light" data-action="add" data-kind="pet">+ Добавить</button>
+        <h2>${t("Мои питомцы")}</h2>
+        <button class="button light" data-action="add" data-kind="pet">+ ${t("Добавить")}</button>
       </div>
       ${
         state.pets.length
           ? state.pets.map(miniPet)
-          : html`<p class="empty">Добавьте первого питомца</p>`
+          : html`<p class="empty">${t("Добавьте первого питомца")}</p>`
       }
     </section>`;
 }
@@ -579,13 +583,13 @@ function miniPet(pet) {
       ${petAvatar(pet)}
       <div>
         <strong>${pet.name}</strong>
-        <p>${pet.species} · ${pet.breed || "Порода не указана"}</p>
+        <p>${t(pet.species)} · ${pet.breed || t("Порода не указана")}</p>
         <p class="pet-note">
           ${[
             age,
-            weight ? `${formatWeight(weight.weight)} кг` : "",
-            next ? `Ближайшее: ${formatDate(next.date)}` : "",
-          ].filter(Boolean).join(" · ") || "Данных пока нет"}
+            weight ? `${formatWeight(weight.weight)} ${t("кг")}` : "",
+            next ? t("Ближайшее: {date}", { date: formatDate(next.date) }) : "",
+          ].filter(Boolean).join(" · ") || t("Данных пока нет")}
         </p>
       </div>
     </a>`;
@@ -596,15 +600,15 @@ function miniPet(pet) {
 function petsView() {
   return html`
     ${pageHeading({
-      title: "Те, о ком мы заботимся",
-      note: "Маленькие личности с большой историей.",
+      title: t("Те, о ком мы заботимся"),
+      note: t("Маленькие личности с большой историей."),
       kind: "pet",
-      button: "Добавить питомца",
+      button: t("Добавить питомца"),
     })}
     ${
       state.pets.length
         ? html`<div class="pet-grid">${state.pets.map(petCard)}</div>`
-        : emptyCard("Здесь появятся ваши питомцы.")
+        : emptyCard(t("Здесь появятся ваши питомцы."))
     }`;
 }
 
@@ -617,18 +621,18 @@ function petCard(pet) {
     <article class="card pet-card">
       ${petAvatar(pet)}
       <h2>${pet.name}</h2>
-      <p class="muted">${pet.species} · ${pet.breed || "Без указанной породы"}</p>
+      <p class="muted">${t(pet.species)} · ${pet.breed || t("Без указанной породы")}</p>
       <dl>
-        <dt>День рождения</dt>
-        <dd>${pet.birth ? formatDate(pet.birth) : "Не указан"}</dd>
-        <dt>Возраст</dt>
-        <dd>${petAge(pet) || "Неизвестен"}</dd>
-        <dt>Последний вес</dt>
-        <dd>${weight ? `${formatWeight(weight.weight)} кг` : "не измерен"}</dd>
-        <dt>Записей здоровья</dt>
+        <dt>${t("День рождения")}</dt>
+        <dd>${pet.birth ? formatDate(pet.birth) : t("Не указан")}</dd>
+        <dt>${t("Возраст")}</dt>
+        <dd>${petAge(pet) || t("Неизвестен")}</dd>
+        <dt>${t("Последний вес")}</dt>
+        <dd>${weight ? `${formatWeight(weight.weight)} ${t("кг")}` : t("не измерен")}</dd>
+        <dt>${t("Записей здоровья")}</dt>
         <dd>${healthRecords.length}</dd>
       </dl>
-      <button class="button light full" data-action="edit" data-kind="pet" data-id="${pet.id}">Изменить карточку</button>
+      <button class="button light full" data-action="edit" data-kind="pet" data-id="${pet.id}">${t("Изменить карточку")}</button>
     </article>`;
 }
 
@@ -638,24 +642,24 @@ function healthView() {
   const records = [...state.health].sort((a, b) => b.date.localeCompare(a.date));
   return html`
     ${pageHeading({
-      title: "Здоровье в деталях",
-      note: "История заботы, которую легко восстановить.",
+      title: t("Здоровье в деталях"),
+      note: t("История заботы, которую легко восстановить."),
       kind: "health",
-      button: "Добавить запись",
+      button: t("Добавить запись"),
     })}
-    <div class="notice">Личная карта наблюдений не заменяет консультацию ветеринара.</div>
+    <div class="notice">${t("Личная карта наблюдений не заменяет консультацию ветеринара.")}</div>
     ${
       state.pets.length
         ? html`
-            <p class="day-label">МЕДКАРТЫ</p>
+            <p class="day-label">${t("МЕДКАРТЫ")}</p>
             <div class="pet-grid">${state.pets.map(medCard)}</div>
-            <p class="day-label">ИСТОРИЯ</p>`
+            <p class="day-label">${t("ИСТОРИЯ")}</p>`
         : ""
     }
     ${
       records.length
         ? records.map(healthRecord)
-        : emptyCard("Пока нет записей здоровья.")
+        : emptyCard(t("Пока нет записей здоровья."))
     }`;
 }
 
@@ -664,15 +668,15 @@ function medCard(pet) {
   const card = state.medCards.find((item) => sameId(item.pet, pet.id));
   const weight =
     card?.weight === "" || card?.weight == null
-      ? "не указан"
-      : `${formatWeight(card.weight)} кг`;
+      ? t("не указан")
+      : `${formatWeight(card.weight)} ${t("кг")}`;
   const last = lastWeight(pet.id);
   const points = state.weights
     .filter((item) => sameId(item.pet, pet.id))
     .sort((a, b) => a.date.localeCompare(b.date));
   return html`
     <article class="card record">
-      <span class="eyebrow">МЕДКАРТА</span>
+      <span class="eyebrow">${t("МЕДКАРТА")}</span>
       <div class="pet-title">
         ${petAvatar(pet)}
         <h2>${pet.name}</h2>
@@ -680,13 +684,13 @@ function medCard(pet) {
       ${
         card
           ? html`
-              <p>Вес: ${weight}</p>
-              <p>Аллергии: ${card.allergies || "не указаны"}</p>
-              <p>Хронические заболевания: ${card.chronic_conditions || "не указаны"}</p>
-              <p>Заметки: ${card.notes || "нет"}</p>`
-          : html`<p>Медкарта ещё не заполнена.</p>`
+              <p>${t("Вес:")} ${weight}</p>
+              <p>${t("Аллергии:")} ${card.allergies || t("не указаны")}</p>
+              <p>${t("Хронические заболевания:")} ${card.chronic_conditions || t("не указаны")}</p>
+              <p>${t("Заметки:")} ${card.notes || t("нет")}</p>`
+          : html`<p>${t("Медкарта ещё не заполнена.")}</p>`
       }
-      <p class="day-label">ДИНАМИКА ВЕСА</p>
+      <p class="day-label">${t("ДИНАМИКА ВЕСА")}</p>
       ${
         points.length >= 2
           ? html`<canvas
@@ -694,15 +698,15 @@ function medCard(pet) {
                 data-pet="${pet.id}"
                 data-action="expand-weight-chart"
                 role="button"
-                title="Развернуть график"
+                title="${t("Развернуть график")}"
                 width="720"
                 height="250"
               ></canvas>
-              <p class="muted chart-caption">Последний замер: ${formatWeight(last.weight)} кг · ${formatDate(last.date)} · нажмите на график, чтобы развернуть</p>`
-          : html`<p class="muted">Для графика нужно хотя бы два замера — вписывайте вес в медкарте или добавляйте замер за другую дату в её форме.</p>`
+              <p class="muted chart-caption">${t("Последний замер:")} ${formatWeight(last.weight)} ${t("кг")} · ${formatDate(last.date)} · ${t("нажмите на график, чтобы развернуть")}</p>`
+          : html`<p class="muted">${t("Для графика нужно хотя бы два замера — вписывайте вес в медкарте или добавляйте замер за другую дату в её форме.")}</p>`
       }
       <div class="actions center">
-        <button class="button light full" data-action="edit" data-kind="medcard" data-id="${pet.id}">${card ? "Изменить" : "Заполнить"}</button>
+        <button class="button light full" data-action="edit" data-kind="medcard" data-id="${pet.id}">${card ? t("Изменить") : t("Заполнить")}</button>
       </div>
     </article>`;
 }
@@ -711,13 +715,13 @@ function healthRecord(record) {
   return html`
     <article class="card record">
       <div class="section-head">
-        <span class="eyebrow">${petTag(record.pet)} · ${record.type}</span>
+        <span class="eyebrow">${petTag(record.pet)} · ${t(record.type)}</span>
         <span class="muted">${formatDate(record.date)}</span>
       </div>
       <h2>${record.title}</h2>
       <p>${record.note}</p>
       <div class="actions">
-        <button class="button-danger" data-action="delete" data-bucket="history" data-id="${record.id}">Удалить запись</button>
+        <button class="button-danger" data-action="delete" data-bucket="history" data-id="${record.id}">${t("Удалить запись")}</button>
       </div>
     </article>`;
 }
@@ -731,14 +735,14 @@ function foodView() {
     (item) => ui.foodFilter === "Все" || item.status === ui.foodFilter,
   );
   const emptyText = state.food.length
-    ? "Нет записей с выбранной оценкой."
-    : "Пока нет записей о питании.";
+    ? t("Нет записей с выбранной оценкой.")
+    : t("Пока нет записей о питании.");
   return html`
     ${pageHeading({
-      title: "Подходит именно им",
-      note: "Корма, предпочтения и ваши наблюдения.",
+      title: t("Подходит именно им"),
+      note: t("Корма, предпочтения и ваши наблюдения."),
       kind: "food",
-      button: "Добавить корм",
+      button: t("Добавить корм"),
     })}
     <div class="filters">${FOOD_FILTERS.map(foodFilterButton)}</div>
     ${
@@ -749,7 +753,7 @@ function foodView() {
 }
 
 function foodFilterButton(value) {
-  return html`<button class="filter ${ui.foodFilter === value && "active"}" data-action="filter-food" data-filter="${value}">${value}</button>`;
+  return html`<button class="filter ${ui.foodFilter === value && "active"}" data-action="filter-food" data-filter="${value}">${t(value)}</button>`;
 }
 
 function foodCard(item) {
@@ -759,8 +763,8 @@ function foodCard(item) {
       <h2>${item.title}</h2>
       <p>${item.note}</p>
       <div class="section-head">
-        <span class="badge ${item.status !== "Подошло" && "warn"}">${item.status}</span>
-        <button class="button-danger" data-action="delete" data-bucket="food" data-id="${item.id}">Удалить</button>
+        <span class="badge ${item.status !== "Подошло" && "warn"}">${t(item.status)}</span>
+        <button class="button-danger" data-action="delete" data-bucket="food" data-id="${item.id}">${t("Удалить")}</button>
       </div>
     </article>`;
 }
@@ -771,15 +775,15 @@ function remindersView() {
   const items = [...state.events].sort(byDateTime);
   return html`
     ${pageHeading({
-      title: "Важное не потеряется",
-      note: "Процедуры и маленькие дела на каждый день.",
+      title: t("Важное не потеряется"),
+      note: t("Процедуры и маленькие дела на каждый день."),
       kind: "event",
-      button: "Добавить напоминание",
+      button: t("Добавить напоминание"),
     })}
     ${
       items.length
         ? html`<section class="card">${items.map(reminderItem)}</section>`
-        : emptyCard("Пока нет напоминаний.")
+        : emptyCard(t("Пока нет напоминаний."))
     }`;
 }
 
@@ -787,11 +791,11 @@ function reminderItem(item) {
   const isOverdue = item.date < todayKey() && !item.done;
   return html`
     <div class="reminder">
-      <p class="day-label">${formatDate(item.date)}${isOverdue && " · ПРОСРОЧЕНО"}</p>
+      <p class="day-label">${formatDate(item.date)}${isOverdue && ` · ${t("ПРОСРОЧЕНО")}`}</p>
       ${eventRow(item)}
       <div class="actions">
-        <button class="button" data-action="export" data-id="${item.id}">В календарь</button>
-        <button class="button-danger" data-action="delete" data-bucket="history" data-id="${item.id}">Удалить</button>
+        <button class="button" data-action="export" data-id="${item.id}">${t("В календарь")}</button>
+        <button class="button-danger" data-action="delete" data-bucket="history" data-id="${item.id}">${t("Удалить")}</button>
       </div>
     </div>`;
 }
@@ -803,17 +807,17 @@ const fullName = (user) => [user.first_name, user.last_name].filter(Boolean).joi
 function profileView() {
   const user = ui.user;
   const stats = [
-    ["Питомцев", state.pets.length],
-    ["Записей здоровья", state.health.length],
-    ["Напоминаний", state.events.length],
-    ["Записей о питании", state.food.length],
+    [t("Питомцев"), state.pets.length],
+    [t("Записей здоровья"), state.health.length],
+    [t("Напоминаний"), state.events.length],
+    [t("Записей о питании"), state.food.length],
   ];
   return html`
     ${pageHeading({
-      title: "Мой профиль",
-      note: "Ваши данные и настройки входа.",
+      title: t("Мой профиль"),
+      note: t("Ваши данные и настройки входа."),
       kind: "profile",
-      button: "Редактировать профиль",
+      button: t("Редактировать профиль"),
     })}
     <div class="profile">
       <section class="card profile-card">
@@ -821,18 +825,18 @@ function profileView() {
         <h2>${fullName(user) || user.username}</h2>
         <p class="muted">@${user.username}</p>
         <dl>
-          <dt>Почта</dt>
+          <dt>${t("Почта")}</dt>
           <dd>${user.email}</dd>
-          <dt>Телефон</dt>
-          <dd>${user.phone || "Не указан"}</dd>
-          <dt>С нами с</dt>
-          <dd>${new Date(`${user.date_joined}T12:00:00`).toLocaleDateString("ru-RU", { day: "numeric", month: "long", year: "numeric" })}</dd>
+          <dt>${t("Телефон")}</dt>
+          <dd>${user.phone || t("Не указан")}</dd>
+          <dt>${t("С нами с")}</dt>
+          <dd>${new Date(`${user.date_joined}T12:00:00`).toLocaleDateString(PETPULSE_LOCALE, { day: "numeric", month: "long", year: "numeric" })}</dd>
         </dl>
       </section>
       <div class="profile-side">
         <section class="card">
           <div class="section-head">
-            <h2>Забота в цифрах</h2>
+            <h2>${t("Забота в цифрах")}</h2>
           </div>
           <div class="profile-stats">
             ${stats.map(([label, value]) => html`
@@ -845,21 +849,21 @@ function profileView() {
         ${pushCard()}
         <section class="card">
           <div class="section-head">
-            <h2>Экскурсия</h2>
+            <h2>${t("Экскурсия")}</h2>
           </div>
-          <p class="muted">Короткий тур по главным экранам: главная, здоровье, напоминания и питание.</p>
+          <p class="muted">${t("Короткий тур по главным экранам: главная, здоровье, напоминания и питание.")}</p>
           <div class="actions">
-            <button class="button light" data-action="tour-start">Начать экскурсию</button>
+            <button class="button light" data-action="tour-start">${t("Начать экскурсию")}</button>
           </div>
         </section>
         <section class="card">
           <div class="section-head">
-            <h2>Безопасность</h2>
+            <h2>${t("Безопасность")}</h2>
           </div>
-          <p class="muted">Используйте надёжный пароль, который не совпадает с логином и почтой.</p>
+          <p class="muted">${t("Используйте надёжный пароль, который не совпадает с логином и почтой.")}</p>
           <div class="actions">
-            <button class="button light" data-action="add" data-kind="password">Сменить пароль</button>
-            <button class="button-danger" data-action="logout">Выйти из аккаунта</button>
+            <button class="button light" data-action="add" data-kind="password">${t("Сменить пароль")}</button>
+            <button class="button-danger" data-action="logout">${t("Выйти из аккаунта")}</button>
           </div>
         </section>
         ${tamagochiCard()}
@@ -868,29 +872,31 @@ function profileView() {
 }
 
 const PUSH_STATUS = {
-  unsupported:
+  unsupported: t(
     "Браузер не поддерживает уведомления или сайт открыт не по HTTPS. На iPhone сначала добавьте сайт на экран «Домой».",
-  unavailable: "Уведомления пока не настроены на сервере.",
-  denied:
+  ),
+  unavailable: t("Уведомления пока не настроены на сервере."),
+  denied: t(
     "Уведомления запрещены в настройках браузера. Разрешите их для этого сайта и обновите страницу.",
-  off: "Пришлём напоминание накануне и в день процедуры.",
-  on: "Уведомления включены в этом браузере.",
+  ),
+  off: t("Пришлём напоминание накануне и в день процедуры."),
+  on: t("Уведомления включены в этом браузере."),
 };
 
 function pushCard() {
   return html`
     <section class="card">
       <div class="section-head">
-        <h2>Уведомления</h2>
+        <h2>${t("Уведомления")}</h2>
       </div>
       <p class="muted">${PUSH_STATUS[ui.push]}</p>
       ${ui.push === "off" && html`
         <div class="actions">
-          <button class="button" data-action="push-on">Включить уведомления</button>
+          <button class="button" data-action="push-on">${t("Включить уведомления")}</button>
         </div>`}
       ${ui.push === "on" && html`
         <div class="actions">
-          <button class="button light" data-action="push-off">Выключить уведомления</button>
+          <button class="button light" data-action="push-off">${t("Выключить уведомления")}</button>
         </div>`}
     </section>`;
 }
@@ -900,8 +906,8 @@ function pushCard() {
 // Виджет из pet-widget.js живёт в углу экрана на всех страницах.
 // Имя и тип хранятся на сервере (модель Tamagochi), положение на экране — в браузере.
 const TAMAGOCHI_TYPES = [
-  ["dog", "Собака"],
-  ["cat", "Кот"],
+  ["dog", t("Собака")],
+  ["cat", t("Кот")],
 ];
 
 function tamagochiCard() {
@@ -909,21 +915,21 @@ function tamagochiCard() {
   return html`
     <section class="card">
       <div class="section-head">
-        <h2>Тамагочи</h2>
+        <h2>${t("Тамагочи")}</h2>
       </div>
       <p class="muted">
         ${pet
-          ? `Питомец «${pet.petName}» живёт в углу экрана. Его можно таскать мышкой и гладить кликом.`
-          : "Заведите виртуального питомца — он будет гулять по сайту."}
+          ? t("Питомец «{name}» живёт в углу экрана. Его можно таскать мышкой и гладить кликом.", { name: pet.petName })
+          : t("Заведите виртуального питомца — он будет гулять по сайту.")}
       </p>
-      ${inputField("tamagochi-name", "Имя", { value: pet?.petName ?? "", maxlength: 20 })}
-      ${selectField("tamagochi-type", "Тип", TAMAGOCHI_TYPES, pet?.petType ?? "dog")}
+      ${inputField("tamagochi-name", t("Имя"), { value: pet?.petName ?? "", maxlength: 20 })}
+      ${selectField("tamagochi-type", t("Тип"), TAMAGOCHI_TYPES, pet?.petType ?? "dog")}
       <div class="actions">
         ${pet
           ? html`
-            <button class="button light" data-action="tamagochi-play">${pet.isPlaying ? "Стоп" : "Играть"}</button>
-            <button class="button-danger" data-action="tamagochi-delete">Удалить</button>`
-          : html`<button class="button" data-action="tamagochi-create">Создать</button>`}
+            <button class="button light" data-action="tamagochi-play">${pet.isPlaying ? t("Стоп") : t("Играть")}</button>
+            <button class="button-danger" data-action="tamagochi-delete">${t("Удалить")}</button>`
+          : html`<button class="button" data-action="tamagochi-create">${t("Создать")}</button>`}
       </div>
     </section>`;
 }
@@ -1022,10 +1028,10 @@ function openWeightChart(petId) {
     .filter((item) => sameId(item.pet, petId))
     .sort((a, b) => a.date.localeCompare(b.date));
   if (weights.length < 2) {
-    toast("Для графика нужно хотя бы два замера.");
+    toast(t("Для графика нужно хотя бы два замера."));
     return;
   }
-  $("#chart-title").textContent = `Динамика веса · ${findById(state.pets, petId)?.name ?? ""}`;
+  $("#chart-title").textContent = t("Динамика веса · {name}", { name: findById(state.pets, petId)?.name ?? "" });
   $("#chart-viewer").showModal();
   drawLineChart($("#big-weight-chart"), weights);
 }
@@ -1034,12 +1040,12 @@ function openWeightChart(petId) {
 
 // title показывается во вкладке браузера: «<title> · PetPulse».
 const PAGES = {
-  home: { title: "Главная", view: homeView },
-  pets: { title: "Мои питомцы", view: petsView },
-  health: { title: "Здоровье", view: healthView },
-  food: { title: "Питание", view: foodView },
-  reminders: { title: "Напоминания", view: remindersView },
-  profile: { title: "Профиль", view: profileView },
+  home: { title: t("Главная"), view: homeView },
+  pets: { title: t("Мои питомцы"), view: petsView },
+  health: { title: t("Здоровье"), view: healthView },
+  food: { title: t("Питание"), view: foodView },
+  reminders: { title: t("Напоминания"), view: remindersView },
+  profile: { title: t("Профиль"), view: profileView },
 };
 
 // location.hash начинается с «#», поэтому первый символ отбрасываем.
@@ -1086,17 +1092,17 @@ function selectField(name, label, options, selected) {
 }
 
 const petField = () =>
-  selectField("pet", "Питомец", state.pets.map((pet) => [pet.id, pet.name]));
-const titleField = (label = "Название") =>
+  selectField("pet", t("Питомец"), state.pets.map((pet) => [pet.id, pet.name]));
+const titleField = (label = t("Название")) =>
   inputField("title", label, { required: true });
 const dateField = () =>
-  inputField("date", "Дата", { type: "date", value: todayKey(), required: true });
+  inputField("date", t("Дата"), { type: "date", value: todayKey(), required: true });
 const textareaField = (name, label, value = "") => html`
   <div class="field">
     <label for="field-${name}">${label}</label>
     <textarea id="field-${name}" name="${name}" maxlength="2000">${value}</textarea>
   </div>`;
-const noteField = () => textareaField("note", "Наблюдения и заметки");
+const noteField = () => textareaField("note", t("Наблюдения и заметки"));
 
 // Ограничение сервера: PHOTO_MAX_SIZE во views.py = 10МБ, nginx режет по 12МБ.
 // Проверяем заранее, чтобы не гонять большой файл зря.
@@ -1104,23 +1110,23 @@ const PHOTO_MAX_SIZE = 10 * 1024 * 1024;
 
 const photoField = (pet) => html`
   <div class="field">
-    <label for="field-photo">${pet.photo ? "Заменить фото" : "Фото"}</label>
-    ${pet.photo && html`<img class="photo-preview" src="${pet.photo}" alt="Текущее фото">`}
+    <label for="field-photo">${pet.photo ? t("Заменить фото") : t("Фото")}</label>
+    ${pet.photo && html`<img class="photo-preview" src="${pet.photo}" alt="${t("Текущее фото")}">`}
     <input id="field-photo" name="photo" type="file" accept="image/*">
     ${pet.photo && html`
       <label class="checkbox">
-        <input type="checkbox" name="remove_photo"> Удалить фото
+        <input type="checkbox" name="remove_photo"> ${t("Удалить фото")}
       </label>`}
   </div>`;
 
 // Варианты поля «Тип» — это History.TYPE_CHOICES из models.py, значение уходит в БД как есть.
 const HISTORY_TYPES = [
-  ["Вакцинация", "Вакцинация"],
-  ["Обработка", "Обработка от паразитов"],
-  ["Визит к ветеринару", "Визит к ветеринару"],
-  ["Измерение", "Измерение"],
-  ["Препарат", "Препарат"],
-  ["Другое", "Другое"],
+  ["Вакцинация", t("Вакцинация")],
+  ["Обработка", t("Обработка от паразитов")],
+  ["Визит к ветеринару", t("Визит к ветеринару")],
+  ["Измерение", t("Измерение")],
+  ["Препарат", t("Препарат")],
+  ["Другое", t("Другое")],
 ];
 
 // Описание каждой формы:
@@ -1136,27 +1142,27 @@ const EDITORS = {
   pet: {
     bucket: "pets",
     noPet: true,
-    title: (item) => (item ? "Карточка питомца" : "Знакомимся с питомцем"),
+    title: (item) => (item ? t("Карточка питомца") : t("Знакомимся с питомцем")),
     fields: (item = {}) => [
-      inputField("name", "Имя", { value: item.name, required: true }),
+      inputField("name", t("Имя"), { value: item.name, required: true }),
       selectField(
         "species",
-        "Вид",
+        t("Вид"),
         [
-          ["Кот", "Кот"],
-          ["Собака", "Собака"],
-          ["Другое", "Другой питомец"],
+          ["Кот", t("Кот")],
+          ["Собака", t("Собака")],
+          ["Другое", t("Другой питомец")],
         ],
         item.species,
       ),
-      inputField("breed", "Порода", { value: item.breed }),
-      inputField("birth", "Дата рождения", { type: "date", value: item.birth }),
+      inputField("breed", t("Порода"), { value: item.breed }),
+      inputField("birth", t("Дата рождения"), { type: "date", value: item.birth }),
       photoField(item),
     ],
     check: (values, form) => {
       const file = form.elements.photo.files[0];
-      if (file && !file.type.startsWith("image/")) return "Выберите файл с картинкой.";
-      if (file?.size > PHOTO_MAX_SIZE) return "Фото должно быть не больше 10 МБ.";
+      if (file && !file.type.startsWith("image/")) return t("Выберите файл с картинкой.");
+      if (file?.size > PHOTO_MAX_SIZE) return t("Фото должно быть не больше 10 МБ.");
       return "";
     },
     afterSave: async (pet, form) => {
@@ -1171,35 +1177,35 @@ const EDITORS = {
   event: {
     bucket: "history",
     defaults: () => ({ done: false }),
-    title: () => "Новое напоминание",
+    title: () => t("Новое напоминание"),
     fields: () => [
       petField(),
       titleField(),
       dateField(),
-      inputField("time", "Время (необязательно)", { type: "time" }),
-      selectField("type", "Тип", HISTORY_TYPES),
+      inputField("time", t("Время (необязательно)"), { type: "time" }),
+      selectField("type", t("Тип"), HISTORY_TYPES),
     ],
   },
   health: {
     bucket: "history",
     defaults: () => ({ done: true }),
-    title: () => "Запись о здоровье",
+    title: () => t("Запись о здоровье"),
     fields: () => [
       petField(),
       titleField(),
       dateField(),
-      selectField("type", "Тип записи", HISTORY_TYPES),
+      selectField("type", t("Тип записи"), HISTORY_TYPES),
       noteField(),
     ],
   },
   food: {
     bucket: "food",
-    title: () => "Новый корм",
+    title: () => t("Новый корм"),
     fields: () => [
       petField(),
-      titleField("Название корма"),
+      titleField(t("Название корма")),
       dateField(),
-      selectField("status", "Переносимость", plainOptions("Наблюдать", "Подошло", "Не подошло")),
+      selectField("status", t("Переносимость"), plainOptions("Наблюдать", "Подошло", "Не подошло")),
       noteField(),
     ],
   },
@@ -1208,20 +1214,20 @@ const EDITORS = {
     bucket: "medCards",
     find: (petId) => state.medCards.find((card) => sameId(card.pet, petId)),
     defaults: (petId) => ({ pet: petId }),
-    title: () => "Медицинская карта",
+    title: () => t("Медицинская карта"),
     fields: (card = {}) => [
-      inputField("weight", "Вес, кг", {
+      inputField("weight", t("Вес, кг"), {
         type: "number",
         value: card.weight,
         attrs: html`step="0.01" min="0" max="9999.99"`,
       }),
-      html`<p class="muted">Сохранённый вес запишется в график динамики как замер за сегодня.</p>`,
+      html`<p class="muted">${t("Сохранённый вес запишется в график динамики как замер за сегодня.")}</p>`,
       html`<div class="field">
-        <button type="button" class="button light" data-action="weight-entry">Записать замер за другую дату</button>
+        <button type="button" class="button light" data-action="weight-entry">${t("Записать замер за другую дату")}</button>
       </div>`,
-      textareaField("allergies", "Аллергии", card.allergies),
-      textareaField("chronic_conditions", "Хронические заболевания", card.chronic_conditions),
-      textareaField("notes", "Заметки", card.notes),
+      textareaField("allergies", t("Аллергии"), card.allergies),
+      textareaField("chronic_conditions", t("Хронические заболевания"), card.chronic_conditions),
+      textareaField("notes", t("Заметки"), card.notes),
     ],
     afterSave: async (card) => {
       await reloadWeights().catch(console.error);
@@ -1232,10 +1238,10 @@ const EDITORS = {
   // каждый замер — отдельная точка графика динамики.
   weight: {
     bucket: "weights",
-    title: (item) => (item ? "Замер веса" : "Новый замер веса"),
+    title: (item) => (item ? t("Замер веса") : t("Новый замер веса")),
     fields: (item = {}) => [
       petField(),
-      inputField("weight", "Вес, кг", {
+      inputField("weight", t("Вес, кг"), {
         type: "number",
         value: item.weight,
         required: true,
@@ -1245,20 +1251,20 @@ const EDITORS = {
     ],
     check: (values) =>
       values.date > todayKey()
-        ? "Дата замера не может быть в будущем."
+        ? t("Дата замера не может быть в будущем.")
         : "",
   },
   profile: {
     noPet: true,
     find: () => ui.user,
     save: async (values) => showAccount(await auth.updateMe(values)),
-    title: () => "Редактирование профиля",
+    title: () => t("Редактирование профиля"),
     fields: (user) => [
-      inputField("username", "Логин", { value: user.username, required: true, maxlength: 150 }),
-      inputField("email", "Почта", { type: "email", value: user.email, required: true, maxlength: 254 }),
-      inputField("phone", "Телефон", { type: "tel", value: user.phone, maxlength: 20 }),
-      inputField("first_name", "Имя", { value: user.first_name, maxlength: 150 }),
-      inputField("last_name", "Фамилия", { value: user.last_name, maxlength: 150 }),
+      inputField("username", t("Логин"), { value: user.username, required: true, maxlength: 150 }),
+      inputField("email", t("Почта"), { type: "email", value: user.email, required: true, maxlength: 254 }),
+      inputField("phone", t("Телефон"), { type: "tel", value: user.phone, maxlength: 20 }),
+      inputField("first_name", t("Имя"), { value: user.first_name, maxlength: 150 }),
+      inputField("last_name", t("Фамилия"), { value: user.last_name, maxlength: 150 }),
     ],
   },
   password: {
@@ -1266,12 +1272,12 @@ const EDITORS = {
     save: ({ old_password, new_password }) =>
       auth.changePassword({ old_password, new_password }),
     check: ({ new_password, new_password2 }) =>
-      new_password === new_password2 ? "" : "Пароли не совпадают.",
-    title: () => "Смена пароля",
+      new_password === new_password2 ? "" : t("Пароли не совпадают."),
+    title: () => t("Смена пароля"),
     fields: () => [
-      inputField("old_password", "Текущий пароль", { type: "password", required: true, maxlength: 128 }),
-      inputField("new_password", "Новый пароль", { type: "password", required: true, maxlength: 128, attrs: html`minlength="8"` }),
-      inputField("new_password2", "Повторите новый пароль", { type: "password", required: true, maxlength: 128, attrs: html`minlength="8"` }),
+      inputField("old_password", t("Текущий пароль"), { type: "password", required: true, maxlength: 128 }),
+      inputField("new_password", t("Новый пароль"), { type: "password", required: true, maxlength: 128, attrs: html`minlength="8"` }),
+      inputField("new_password2", t("Повторите новый пароль"), { type: "password", required: true, maxlength: 128, attrs: html`minlength="8"` }),
     ],
   },
 };
@@ -1288,7 +1294,7 @@ function findEditing(kind, id) {
 function openEditor(kind, id) {
   const editor = EDITORS[kind];
   if (!editor.noPet && !state.pets.length) {
-    toast("Сначала добавьте питомца");
+    toast(t("Сначала добавьте питомца"));
     return;
   }
   const item = findEditing(kind, id);
@@ -1320,12 +1326,12 @@ $("#form").addEventListener("submit", async (event) => {
   );
 
   if (!form.checkValidity() || hasBlankRequired(form)) {
-    $("#error").textContent = "Заполните обязательные поля и проверьте значения.";
+    $("#error").textContent = t("Заполните обязательные поля и проверьте значения.");
     form.reportValidity();
     return;
   }
   if (values.birth > todayKey()) {
-    $("#error").textContent = "Дата рождения не может быть в будущем.";
+    $("#error").textContent = t("Дата рождения не может быть в будущем.");
     return;
   }
 
@@ -1353,12 +1359,12 @@ $("#form").addEventListener("submit", async (event) => {
     }
     // 400 — понятная пользователю причина от сервера (например, почта занята)
     $("#error").textContent =
-      error.status === 400 ? error.message : "Не удалось сохранить. Попробуйте ещё раз.";
+      error.status === 400 ? error.message : t("Не удалось сохранить. Попробуйте ещё раз.");
     return;
   }
   $("#editor").close();
   render();
-  toast("Сохранено");
+  toast(t("Сохранено"));
 });
 
 // «×» и «Отмена» просто закрывают окно, ничего не сохраняя.
@@ -1449,7 +1455,7 @@ const actions = {
       ]);
       if (saved.done && row) await fadeOut(row.closest(".reminder") ?? row);
       render();
-      if (saved.done) toast("Выполнено. Запись перенесена в «Здоровье»");
+      if (saved.done) toast(t("Выполнено. Запись перенесена в «Здоровье»"));
     } catch (error) {
       row?.classList.toggle("done", item.done);
       button.removeAttribute("aria-pressed");
@@ -1458,11 +1464,18 @@ const actions = {
     }
   },
   delete: async ({ bucket, id }) => {
-    if (!confirm("Удалить запись?")) return;
+    if (!confirm(t("Удалить запись?"))) return;
     await removeItem(bucket, id);
     render();
   },
   export: ({ id }) => exportCalendar(id),
+  // Переключатель RU/EN в шапке и в окне входа. Сервер запоминает язык
+  // в cookie и в профиле, после чего страница перерисовывается на нём.
+  "set-lang": async ({ lang }) => {
+    if (!lang || lang === PETPULSE_LANG) return;
+    await auth.setLanguage(lang);
+    location.reload();
+  },
   "tour-start": () => startTour(),
   "tour-next": () => nextTourStep(),
   "tour-prev": () => prevTourStep(),
@@ -1476,7 +1489,7 @@ const actions = {
   "push-off": async () => {
     await disablePush();
     render();
-    toast("Уведомления выключены");
+    toast(t("Уведомления выключены"));
   },
   logout: async () => {
     await forgetPushSubscription();
@@ -1486,7 +1499,7 @@ const actions = {
   "tamagochi-create": async () => {
     const name = $("#field-tamagochi-name").value.trim();
     if (!name) {
-      toast("Придумайте тамагочи имя.");
+      toast(t("Придумайте тамагочи имя."));
       return;
     }
     PetApp.showPet(await tamagochi.create({ name, type: $("#field-tamagochi-type").value }));
@@ -1494,7 +1507,7 @@ const actions = {
   },
   "tamagochi-play": () => PetApp.getPet()?.togglePlayMode(),
   "tamagochi-delete": async () => {
-    if (!confirm("Удалить тамагочи?")) return;
+    if (!confirm(t("Удалить тамагочи?"))) return;
     await tamagochi.remove();
     PetApp.getPet()?.destroy();
   },
@@ -1503,7 +1516,7 @@ const actions = {
 // Гость может смотреть сайт: переходить по страницам, листать дни и фильтры.
 // Всё, что меняет данные, и профиль вместо действия предлагают зарегистрироваться.
 // Перехват в фазе capture срабатывает раньше остальных обработчиков кликов.
-const GUEST_ACTIONS = new Set(["select-day", "filter-food"]);
+const GUEST_ACTIONS = new Set(["select-day", "filter-food", "set-lang"]);
 
 function allowedForGuest(element) {
   if (element.matches("a[href^='#']")) return element.hash !== "#profile";
@@ -1530,7 +1543,7 @@ document.addEventListener("click", async (event) => {
     await actions[target.dataset.action]?.(target.dataset, target);
   } catch (error) {
     console.error(error);
-    if (!isUnauthorized(error)) toast("Не удалось выполнить действие. Попробуйте ещё раз.");
+    if (!isUnauthorized(error)) toast(t("Не удалось выполнить действие. Попробуйте ещё раз."));
   }
 });
 
@@ -1556,7 +1569,7 @@ function buildIcs(item) {
   return [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
-    "PRODID:-//PetCare//Local Frontend//RU",
+    `PRODID:-//PetCare//Local Frontend//${PETPULSE_LANG.toUpperCase()}`,
     "BEGIN:VEVENT",
     `UID:${escapeIcsText(item.id)}@petcare.local`,
     `DTSTAMP:${stamp}`,
@@ -1580,7 +1593,7 @@ function exportCalendar(id) {
   link.download = "petcare-event.ics";
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
-  toast("Файл календаря подготовлен. Импорт выполните в вашем календаре.");
+  toast(t("Файл календаря подготовлен. Импорт выполните в вашем календаре."));
 }
 
 // ---------- Push-уведомления ----------
@@ -1628,7 +1641,7 @@ async function enablePush() {
   const permission = await Notification.requestPermission();
   if (permission !== "granted") {
     ui.push = permission === "denied" ? "denied" : "off";
-    toast("Браузер не разрешил уведомления.");
+    toast(t("Браузер не разрешил уведомления."));
     return;
   }
   const registration = await navigator.serviceWorker.ready;
@@ -1638,7 +1651,7 @@ async function enablePush() {
   });
   await pushApi.subscribe(subscription.toJSON());
   ui.push = "on";
-  toast("Уведомления включены");
+  toast(t("Уведомления включены"));
 }
 
 async function disablePush() {
@@ -1682,8 +1695,8 @@ function showGuest() {
   hideTour();
   PetApp.removePet();
   $("#account-initial").textContent = "?";
-  $("#account-name").textContent = "Гость";
-  $("#account-email").textContent = "Войдите или зарегистрируйтесь";
+  $("#account-name").textContent = t("Гость");
+  $("#account-email").textContent = t("Войдите или зарегистрируйтесь");
   $("#admin-link").hidden = true;
   goHome();
   render();
@@ -1703,7 +1716,7 @@ function isUnauthorized(error) {
   if (error.status !== 401) return false;
   showGuest();
   showAuth("login");
-  toast("Сессия закончилась. Войдите снова.");
+  toast(t("Сессия закончилась. Войдите снова."));
   return true;
 }
 
@@ -1733,6 +1746,12 @@ function showAccount(user) {
 }
 
 async function startApp(user) {
+  // Аккаунт мог быть создан на другом языке: сервер уже обновил cookie,
+  // поэтому просто перерисовываем страницу на языке профиля.
+  if (user.language && user.language !== PETPULSE_LANG) {
+    location.reload();
+    return;
+  }
   showAccount(user);
   hideAuth();
   try {
@@ -1743,7 +1762,7 @@ async function startApp(user) {
   } catch (error) {
     console.error(error);
     if (isUnauthorized(error)) return;
-    toast("Не удалось загрузить данные.");
+    toast(t("Не удалось загрузить данные."));
   }
   // без уведомлений приложение работает как обычно, поэтому ошибку только логируем
   await initPush().catch(console.error);
@@ -1760,7 +1779,7 @@ function handleAuthForm(form, { send, check = () => "" }) {
     const values = Object.fromEntries(new FormData(form));
     const problem =
       !form.checkValidity() || hasBlankRequired(form)
-        ? "Заполните обязательные поля и проверьте значения."
+        ? t("Заполните обязательные поля и проверьте значения.")
         : check(values);
     if (problem) {
       errorBox.textContent = problem;
@@ -1776,7 +1795,7 @@ function handleAuthForm(form, { send, check = () => "" }) {
       console.error(error);
       // 400 — понятная пользователю причина от сервера, остальное — сбой
       errorBox.textContent =
-        [400, 403].includes(error.status) ? error.message : "Сервер недоступен. Попробуйте позже.";
+        [400, 403].includes(error.status) ? error.message : t("Сервер недоступен. Попробуйте позже.");
     } finally {
       submit.disabled = false;
     }
@@ -1793,7 +1812,7 @@ handleAuthForm($("#judge-form"), {
 
 handleAuthForm($("#register-form"), {
   check: ({ password, password2 }) =>
-    password === password2 ? "" : "Пароли не совпадают.",
+    password === password2 ? "" : t("Пароли не совпадают."),
   send: ({ username, email, phone, password }) =>
     auth.register({
       username: username.trim(),
@@ -1810,23 +1829,23 @@ handleAuthForm($("#register-form"), {
 const TOUR_STEPS = [
   {
     route: "home",
-    title: "Два питомца уже в системе",
-    text: "В демо-аккаунте есть Барсик и Бублик. На главной видно, что происходит сегодня, ближайшие дела и последние замеры веса.",
+    title: t("Два питомца уже в системе"),
+    text: t("В демо-аккаунте есть Барсик и Бублик. На главной видно, что происходит сегодня, ближайшие дела и последние замеры веса."),
   },
   {
     route: "health",
-    title: "Здоровье под контролем",
-    text: "В медкарте — аллергии и хронические болезни, график веса за восемь месяцев (клик по графику раскрывает его крупно) и история процедур с заключениями врача.",
+    title: t("Здоровье под контролем"),
+    text: t("В медкарте — аллергии и хронические болезни, график веса за восемь месяцев (клик по графику раскрывает его крупно) и история процедур с заключениями врача."),
   },
   {
     route: "reminders",
-    title: "Ничего не забыть",
-    text: "Просроченные дела подсвечены, у каждого есть экспорт в календарь. В профиле можно включить push-уведомления: сводка приходит накануне и в день дела.",
+    title: t("Ничего не забыть"),
+    text: t("Просроченные дела подсвечены, у каждого есть экспорт в календарь. В профиле можно включить push-уведомления: сводка приходит накануне и в день дела."),
   },
   {
     route: "food",
-    title: "Питание и тамагочи",
-    text: "Отмечайте, как питомец переносит корм и что ему нравится. А виртуальный питомец живёт в профиле и гуляет по сайту на всех страницах.",
+    title: t("Питание и тамагочи"),
+    text: t("Отмечайте, как питомец переносит корм и что ему нравится. А виртуальный питомец живёт в профиле и гуляет по сайту на всех страницах."),
   },
 ];
 
@@ -1854,7 +1873,10 @@ function markTourSeen() {
 
 function showTourStep() {
   const step = TOUR_STEPS[tourStep];
-  $("#tour-step").textContent = `${tourStep + 1} из ${TOUR_STEPS.length}`;
+  $("#tour-step").textContent = t("{current} из {total}", {
+    current: tourStep + 1,
+    total: TOUR_STEPS.length,
+  });
   $("#tour-title").textContent = step.title;
   $("#tour-text").textContent = step.text;
   document
@@ -1862,7 +1884,7 @@ function showTourStep() {
     .forEach((link) => link.classList.toggle("tour-target", link.hash === `#${step.route}`));
   $("[data-action='tour-prev']").disabled = tourStep === 0;
   $("[data-action='tour-next']").textContent =
-    tourStep === TOUR_STEPS.length - 1 ? "Начать" : "Далее";
+    tourStep === TOUR_STEPS.length - 1 ? t("Начать") : t("Далее");
   if (location.hash !== `#${step.route}`) location.hash = `#${step.route}`;
 }
 
@@ -1911,7 +1933,7 @@ function maybeStartTour() {
 // ---------- Запуск ----------
 
 async function init() {
-  $("#today").textContent = new Date().toLocaleDateString("ru-RU", {
+  $("#today").textContent = new Date().toLocaleDateString(PETPULSE_LOCALE, {
     day: "numeric",
     month: "long",
     year: "numeric",
@@ -1953,7 +1975,7 @@ document.addEventListener("change", async (event) => {
     );
   } catch (error) {
     console.error(error);
-    if (!isUnauthorized(error)) toast(error.status === 400 ? error.message : "Не удалось сохранить тамагочи.");
+    if (!isUnauthorized(error)) toast(error.status === 400 ? error.message : t("Не удалось сохранить тамагочи."));
   }
   renderTamagochiCard();
 });

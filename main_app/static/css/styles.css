@@ -1145,3 +1145,41 @@ a.account-body {
     grid-template-columns: 1fr;
   }
 }
+
+/* переключатель языка RU/EN: в шапке и в окне входа */
+.lang-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--paper);
+}
+.lang-switch button {
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: bold;
+  letter-spacing: 0.04em;
+  padding: 6px 11px;
+  min-height: 30px;
+  box-shadow: none;
+}
+.lang-switch button:hover:not(:disabled) {
+  transform: none;
+  box-shadow: none;
+  color: var(--deep);
+}
+.lang-switch button.active {
+  background: white;
+  color: var(--green);
+  box-shadow: 0 1px 4px rgb(35 88 70 / 12%);
+}
+.auth-card .lang-switch {
+  display: flex;
+  width: fit-content;
+  margin: -10px auto 16px;
+}

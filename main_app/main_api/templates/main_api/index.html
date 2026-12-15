@@ -1,11 +1,15 @@
-{% load static %}
+{% load static i18n %}
+{% get_current_language as LANGUAGE_CODE %}
 <!doctype html>
-<html lang="ru">
+<html lang="{{ LANGUAGE_CODE }}">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>PetPulse</title>
     <link rel="stylesheet" href="{% static 'css/styles.css' %}" />
+    <!-- язык страницы знает и сервер (шаблон), и скрипты (словарь i18n.js) -->
+    <script>window.PETPULSE_LANG = "{{ LANGUAGE_CODE|escapejs }}";</script>
+    <script defer src="{% static 'js/i18n.js' %}"></script>
     <script defer src="{% static 'js/pet-widget.js' %}"></script>
     <script defer src="{% static 'js/pet-app.js' %}"></script>
     <!-- манифест нужен, чтобы сайт можно было установить на экран «Домой»: на iPhone push работает только так -->
@@ -16,89 +20,125 @@
   <body>
     <section id="auth" class="auth" hidden>
       <div class="auth-card">
-        <button type="button" class="icon auth-close" data-action="auth-close" aria-label="Закрыть окно" title="Закрыть">×</button>
+        <button type="button" class="icon auth-close" data-action="auth-close" aria-label="{% trans 'Закрыть окно' %}" title="{% trans 'Закрыть' %}">×</button>
         <a class="logo"><img src="{% static 'img/logo.jpeg' %}" alt=""> PetPulse</a>
-        <p class="slogan">Профессионально. Бережно. С любовью.</p>
+        <p class="slogan">{% trans "Профессионально. Бережно. С любовью." %}</p>
+        <div class="lang-switch" role="group" aria-label="{% trans 'Язык интерфейса' %}">
+          <button
+            type="button"
+            data-action="set-lang"
+            data-lang="ru"
+            class="{% if LANGUAGE_CODE == 'ru' %}active{% endif %}"
+            aria-pressed="{% if LANGUAGE_CODE == 'ru' %}true{% else %}false{% endif %}"
+            title="Русский"
+          >RU</button>
+          <button
+            type="button"
+            data-action="set-lang"
+            data-lang="en"
+            class="{% if LANGUAGE_CODE == 'en' %}active{% endif %}"
+            aria-pressed="{% if LANGUAGE_CODE == 'en' %}true{% else %}false{% endif %}"
+            title="English"
+          >EN</button>
+        </div>
         <div class="filters auth-tabs">
-          <button type="button" class="filter active" data-action="auth-mode" data-mode="login" aria-pressed="true">Вход</button>
-          <button type="button" class="filter" data-action="auth-mode" data-mode="register" aria-pressed="false">Регистрация</button>
+          <button type="button" class="filter active" data-action="auth-mode" data-mode="login" aria-pressed="true">{% trans "Вход" %}</button>
+          <button type="button" class="filter" data-action="auth-mode" data-mode="register" aria-pressed="false">{% trans "Регистрация" %}</button>
         </div>
 
         <form id="login-form" class="auth-form" data-mode="login">
-          <h2>С возвращением</h2>
+          <h2>{% trans "С возвращением" %}</h2>
           <div class="field">
-            <label for="login-login">Логин или почта *</label>
+            <label for="login-login">{% trans "Логин или почта *" %}</label>
             <input id="login-login" name="login" autocomplete="username" maxlength="254" required>
           </div>
           <div class="field">
-            <label for="login-password">Пароль *</label>
+            <label for="login-password">{% trans "Пароль *" %}</label>
             <input id="login-password" name="password" type="password" autocomplete="current-password" required>
           </div>
           <p class="error" aria-live="polite"></p>
-          <button type="submit" class="button full">Войти</button>
+          <button type="submit" class="button full">{% trans "Войти" %}</button>
         </form>
 
         <form id="register-form" class="auth-form" data-mode="register" hidden>
-          <h2>Создать аккаунт</h2>
+          <h2>{% trans "Создать аккаунт" %}</h2>
           <div class="field">
-            <label for="register-username">Логин *</label>
+            <label for="register-username">{% trans "Логин *" %}</label>
             <input id="register-username" name="username" autocomplete="username" maxlength="150" required>
           </div>
           <div class="field">
-            <label for="register-email">Почта *</label>
+            <label for="register-email">{% trans "Почта *" %}</label>
             <input id="register-email" name="email" type="email" autocomplete="email" maxlength="254" required>
           </div>
           <div class="field">
-            <label for="register-phone">Телефон</label>
+            <label for="register-phone">{% trans "Телефон" %}</label>
             <input id="register-phone" name="phone" type="tel" autocomplete="tel" maxlength="20">
           </div>
           <div class="field">
-            <label for="register-password">Пароль *</label>
+            <label for="register-password">{% trans "Пароль *" %}</label>
             <input id="register-password" name="password" type="password" autocomplete="new-password" minlength="8" required>
           </div>
           <div class="field">
-            <label for="register-password2">Повторите пароль *</label>
+            <label for="register-password2">{% trans "Повторите пароль *" %}</label>
             <input id="register-password2" name="password2" type="password" autocomplete="new-password" minlength="8" required>
           </div>
           <p class="error" aria-live="polite"></p>
-          <button type="submit" class="button full">Зарегистрироваться</button>
+          <button type="submit" class="button full">{% trans "Зарегистрироваться" %}</button>
         </form>
 
         <form id="judge-form" class="auth-form" data-mode="judge" hidden>
-          <h2>Вход для жюри</h2>
+          <h2>{% trans "Вход для жюри" %}</h2>
           <div class="field">
-            <label for="judge-name">Ваше имя *</label>
+            <label for="judge-name">{% trans "Ваше имя *" %}</label>
             <input id="judge-name" name="name" autocomplete="name" maxlength="50" required>
           </div>
           <p class="error" aria-live="polite"></p>
-          <button type="submit" class="button full">Войти как жюри</button>
+          <button type="submit" class="button full">{% trans "Войти как жюри" %}</button>
         </form>
 
-        <button type="button" class="button light full auth-judge" data-action="auth-mode" data-mode="judge">Вход для жюри</button>
+        <button type="button" class="button light full auth-judge" data-action="auth-mode" data-mode="judge">{% trans "Вход для жюри" %}</button>
       </div>
     </section>
     <aside>
       <a class="logo"><img src="{% static 'img/logo.jpeg' %}" alt=""> PetPulse</a>
-      <p class="slogan">Профессионально. Бережно. С любовью.</p>
-      <nav aria-label="Основная навигация">
-        <a href="#home">Главная</a>
-        <a href="#pets">Мои питомцы</a>
-        <a href="#health">Здоровье</a>
-        <a href="#food">Питание</a>
-        <a href="#reminders">Напоминания</a>
+      <p class="slogan">{% trans "Профессионально. Бережно. С любовью." %}</p>
+      <nav aria-label="{% trans 'Основная навигация' %}">
+        <a href="#home">{% trans "Главная" %}</a>
+        <a href="#pets">{% trans "Мои питомцы" %}</a>
+        <a href="#health">{% trans "Здоровье" %}</a>
+        <a href="#food">{% trans "Питание" %}</a>
+        <a href="#reminders">{% trans "Напоминания" %}</a>
       </nav>
       <div class="aside-note">
-        <strong>Маленькие шаги.<br />Большая забота.</strong>
-        <p>Всё важное о любимцах в одном спокойном месте.</p>
+        <strong>{% trans "Маленькие шаги." %}<br />{% trans "Большая забота." %}</strong>
+        <p>{% trans "Всё важное о любимцах в одном спокойном месте." %}</p>
       </div>
     </aside>
     <div class="workspace">
       <header>
         <time id="today"></time>
-        <a id="admin-link" class="button light" href="/admin/" hidden>Админка</a>
+        <div class="lang-switch" role="group" aria-label="{% trans 'Язык интерфейса' %}">
+          <button
+            type="button"
+            data-action="set-lang"
+            data-lang="ru"
+            class="{% if LANGUAGE_CODE == 'ru' %}active{% endif %}"
+            aria-pressed="{% if LANGUAGE_CODE == 'ru' %}true{% else %}false{% endif %}"
+            title="Русский"
+          >RU</button>
+          <button
+            type="button"
+            data-action="set-lang"
+            data-lang="en"
+            class="{% if LANGUAGE_CODE == 'en' %}active{% endif %}"
+            aria-pressed="{% if LANGUAGE_CODE == 'en' %}true{% else %}false{% endif %}"
+            title="English"
+          >EN</button>
+        </div>
+        <a id="admin-link" class="button light" href="/admin/" hidden>{% trans "Админка" %}</a>
         <div class="account">
           <span class="avatar" id="account-initial" aria-hidden="true"></span>
-          <a class="account-body" href="#profile" title="Открыть профиль">
+          <a class="account-body" href="#profile" title="{% trans 'Открыть профиль' %}">
             <strong id="account-name"></strong>
             <small id="account-email"></small>
           </a>
@@ -106,23 +146,23 @@
       </header>
       <main id="main"></main>
       <footer>
-        PetPulse · С заботой о тех, кто рядом
-        <span>Забота, которую чувствует каждый хвостик</span>
+        PetPulse · {% trans "С заботой о тех, кто рядом" %}
+        <span>{% trans "Забота, которую чувствует каждый хвостик" %}</span>
       </footer>
     </div>
     <dialog id="editor" aria-labelledby="dialog-title">
   <div class="dialog-top">
     <div class="dialog-heading">
       <span class="dialog-kicker">PETCARE</span>
-      <h2 id="dialog-title">Новая запись</h2>
+      <h2 id="dialog-title">{% trans "Новая запись" %}</h2>
     </div>
 
     <button
       id="close"
       type="button"
       class="icon"
-      aria-label="Закрыть окно"
-      title="Закрыть"
+      aria-label="{% trans 'Закрыть окно' %}"
+      title="{% trans 'Закрыть' %}"
     >×</button>
   </div>
 
@@ -133,11 +173,11 @@
 
     <div class="dialog-foot">
       <button id="cancel" type="button" class="button light">
-        Отмена
+        {% trans "Отмена" %}
       </button>
 
       <button type="submit" class="button">
-        Сохранить
+        {% trans "Сохранить" %}
       </button>
     </div>
   </form>
@@ -145,16 +185,16 @@
     <dialog id="chart-viewer" aria-labelledby="chart-title">
   <div class="dialog-top">
     <div class="dialog-heading">
-      <span class="dialog-kicker">ВЕС</span>
-      <h2 id="chart-title">Динамика веса</h2>
+      <span class="dialog-kicker">{% trans "ВЕС" %}</span>
+      <h2 id="chart-title">{% trans "Динамика веса" %}</h2>
     </div>
 
     <button
       id="chart-close"
       type="button"
       class="icon"
-      aria-label="Закрыть график"
-      title="Закрыть"
+      aria-label="{% trans 'Закрыть график' %}"
+      title="{% trans 'Закрыть' %}"
     >×</button>
   </div>
 
@@ -170,20 +210,20 @@
       hidden
     >
       <div class="tour-top">
-        <span class="tour-kicker">Экскурсия · <span id="tour-step"></span></span>
+        <span class="tour-kicker">{% trans "Экскурсия" %} · <span id="tour-step"></span></span>
         <button
           type="button"
           class="icon"
           data-action="tour-skip"
-          aria-label="Закрыть экскурсию"
-          title="Закрыть"
+          aria-label="{% trans 'Закрыть экскурсию' %}"
+          title="{% trans 'Закрыть' %}"
         >×</button>
       </div>
       <h2 id="tour-title"></h2>
       <p id="tour-text"></p>
       <div class="tour-foot">
-        <button type="button" class="button light" data-action="tour-prev">Назад</button>
-        <button type="button" class="button" data-action="tour-next">Далее</button>
+        <button type="button" class="button light" data-action="tour-prev">{% trans "Назад" %}</button>
+        <button type="button" class="button" data-action="tour-next">{% trans "Далее" %}</button>
       </div>
     </section>
   </body>

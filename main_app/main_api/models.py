@@ -4,37 +4,50 @@ from django.conf import settings
 from django.contrib.auth.models import AbstractUser
 from django.contrib.auth.validators import UnicodeUsernameValidator
 from django.db import models
+from django.utils.translation import gettext_lazy as _
 
 
 class UsernameValidator(UnicodeUsernameValidator):
     """Как стандартный, но без «@»: LoginView по нему отличает почту от логина."""
 
     regex = r"^[\w.+-]+\Z"
-    message = "Логин может содержать только буквы, цифры и символы . + - _."
+    message = _("Логин может содержать только буквы, цифры и символы . + - _.")
 
 
 class User(AbstractUser):
     """Пользователь — владелец питомцев.
     Почта обязательна и уникальна: по ней тоже можно войти."""
 
+    LANGUAGE_CHOICES = (
+        ("ru", "Русский"),
+        ("en", "English"),
+    )
+
     username = models.CharField(
-        "Логин",
+        _("Логин"),
         max_length=150,
         unique=True,
         validators=[UsernameValidator()],
-        error_messages={"unique": "Пользователь с таким логином уже существует."},
+        error_messages={"unique": _("Пользователь с таким логином уже существует.")},
     )
     email = models.EmailField(
-        "Почта",
+        _("Почта"),
         unique=True,
-        error_messages={"unique": "Пользователь с такой почтой уже существует."},
+        error_messages={"unique": _("Пользователь с такой почтой уже существует.")},
     )
-    phone = models.CharField("Телефон", max_length=20, blank=True)
-    avatar = models.ImageField("Аватар", upload_to="users/", blank=True, null=True)
+    phone = models.CharField(_("Телефон"), max_length=20, blank=True)
+    avatar = models.ImageField(_("Аватар"), upload_to="users/", blank=True, null=True)
+    # выбранный язык интерфейса; храним для push-рассылки (cron не знает cookie браузера)
+    language = models.CharField(
+        _("Язык интерфейса"),
+        max_length=2,
+        choices=LANGUAGE_CHOICES,
+        default="ru",
+    )
 
     class Meta:
-        verbose_name = "Пользователь"
-        verbose_name_plural = "Пользователи"
+        verbose_name = _("Пользователь")
+        verbose_name_plural = _("Пользователи")
 
     def __str__(self):
         return str(self.username)
@@ -47,20 +60,20 @@ class Pet(models.Model):
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
         related_name="pets",
-        verbose_name="Владелец",
+        verbose_name=_("Владелец"),
     )
-    name = models.CharField("Имя", max_length=100)
-    species = models.CharField("Вид", max_length=50, default="Кот")
-    breed = models.CharField("Порода", max_length=100, blank=True)
-    birth_date = models.DateField("Дата рождения", null=True, blank=True)
-    photo = models.ImageField("Фото", upload_to="pets/", blank=True, null=True)
+    name = models.CharField(_("Имя"), max_length=100)
+    species = models.CharField(_("Вид"), max_length=50, default="Кот")
+    breed = models.CharField(_("Порода"), max_length=100, blank=True)
+    birth_date = models.DateField(_("Дата рождения"), null=True, blank=True)
+    photo = models.ImageField(_("Фото"), upload_to="pets/", blank=True, null=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
         ordering = ["id"]
-        verbose_name = "Питомец"
-        verbose_name_plural = "Питомцы"
+        verbose_name = _("Питомец")
+        verbose_name_plural = _("Питомцы")
 
     def __str__(self):
         return str(self.name)
@@ -73,86 +86,92 @@ class MedCard(models.Model):
         Pet,
         on_delete=models.CASCADE,
         related_name="med_card",
-        verbose_name="Питомец",
+        verbose_name=_("Питомец"),
     )
     weight = models.DecimalField(
-        "Вес, кг",
+        _("Вес, кг"),
         max_digits=6,
         decimal_places=2,
         null=True,
         blank=True,
     )
-    allergies = models.TextField("Аллергии", blank=True)
-    chronic_conditions = models.TextField("Хронические заболевания", blank=True)
-    notes = models.TextField("Заметки", blank=True)
+    allergies = models.TextField(_("Аллергии"), blank=True)
+    chronic_conditions = models.TextField(_("Хронические заболевания"), blank=True)
+    notes = models.TextField(_("Заметки"), blank=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
-        verbose_name = "Медкарта"
-        verbose_name_plural = "Медкарты"
+        verbose_name = _("Медкарта")
+        verbose_name_plural = _("Медкарты")
 
     def __str__(self):
-        return f"Медкарта: {self.pet.name}"
+        return _("Медкарта: %(pet)s") % {"pet": self.pet.name}
 
 
 class WeightEntry(models.Model):
     """Замер веса питомца: точки для графика динамики веса в медкарте."""
+
     pet = models.ForeignKey(
         Pet,
         on_delete=models.CASCADE,
         related_name="weight_entries",
-        verbose_name="Питомец",
+        verbose_name=_("Питомец"),
     )
-    weight = models.DecimalField("Вес, кг", max_digits=6, decimal_places=2)
-    date = models.DateField("Дата замера")
+    weight = models.DecimalField(_("Вес, кг"), max_digits=6, decimal_places=2)
+    date = models.DateField(_("Дата замера"))
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         ordering = ["date", "id"]
-        verbose_name = "Замер веса"
-        verbose_name_plural = "Замеры веса"
+        verbose_name = _("Замер веса")
+        verbose_name_plural = _("Замеры веса")
 
     def __str__(self):
-        return f"{self.pet.name}: {self.weight} кг"
+        return _("%(pet)s: %(weight)s кг") % {
+            "pet": self.pet.name,
+            "weight": self.weight,
+        }
 
 
 class History(models.Model):
     """История здоровья / процедур / напоминаний."""
 
+    # Первое значение — то, что хранится в БД и приходит в API, поэтому оно
+    # не переводится; переводится только подпись для админки и форм.
     TYPE_CHOICES = (
-        ("Вакцинация", "Вакцинация"),
-        ("Обработка", "Обработка от паразитов"),
-        ("Визит к ветеринару", "Визит к ветеринару"),
-        ("Измерение", "Измерение"),
-        ("Препарат", "Препарат"),
-        ("Другое", "Другое"),
+        ("Вакцинация", _("Вакцинация")),
+        ("Обработка", _("Обработка от паразитов")),
+        ("Визит к ветеринару", _("Визит к ветеринару")),
+        ("Измерение", _("Измерение")),
+        ("Препарат", _("Препарат")),
+        ("Другое", _("Другое")),
     )
 
     pet = models.ForeignKey(
         Pet,
         on_delete=models.CASCADE,
         related_name="history",
-        verbose_name="Питомец",
+        verbose_name=_("Питомец"),
     )
     type = models.CharField(
-        "Тип",
+        _("Тип"),
         max_length=30,
         choices=TYPE_CHOICES,
         default="Другое",
     )
-    title = models.CharField("Название", max_length=200)
-    date = models.DateField("Дата")
-    time = models.TimeField("Время", null=True, blank=True)
-    note = models.TextField("Наблюдения и заметки", blank=True)
-    vet_conclusion = models.TextField("Заключение ветеринара", blank=True)
-    next_date = models.DateField("Следующая дата", null=True, blank=True)
-    done = models.BooleanField("Выполнено", default=False)
+    title = models.CharField(_("Название"), max_length=200)
+    date = models.DateField(_("Дата"))
+    time = models.TimeField(_("Время"), null=True, blank=True)
+    note = models.TextField(_("Наблюдения и заметки"), blank=True)
+    vet_conclusion = models.TextField(_("Заключение ветеринара"), blank=True)
+    next_date = models.DateField(_("Следующая дата"), null=True, blank=True)
+    done = models.BooleanField(_("Выполнено"), default=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         ordering = ["-date", "-id"]
-        verbose_name = "Запись истории"
-        verbose_name_plural = "История"
+        verbose_name = _("Запись истории")
+        verbose_name_plural = _("История")
 
     def __str__(self):
         return f"{self.pet.name}: {self.title}"
@@ -162,43 +181,43 @@ class Food(models.Model):
     """Запись о питании."""
 
     STATUS_CHOICES = (
-        ("Наблюдать", "Наблюдать"),
-        ("Подошло", "Подошло"),
-        ("Не подошло", "Не подошло"),
+        ("Наблюдать", _("Наблюдать")),
+        ("Подошло", _("Подошло")),
+        ("Не подошло", _("Не подошло")),
     )
     PREFERENCE_CHOICES = (
-        ("Понравилось", "Понравилось"),
-        ("Не понравилось", "Не понравилось"),
+        ("Понравилось", _("Понравилось")),
+        ("Не понравилось", _("Не понравилось")),
     )
 
     pet = models.ForeignKey(
         Pet,
         on_delete=models.CASCADE,
         related_name="food",
-        verbose_name="Питомец",
+        verbose_name=_("Питомец"),
     )
-    name = models.CharField("Название корма", max_length=200)
-    date = models.DateField("Дата")
+    name = models.CharField(_("Название корма"), max_length=200)
+    date = models.DateField(_("Дата"))
     preference = models.CharField(
-        "Предпочтение",
+        _("Предпочтение"),
         max_length=20,
         choices=PREFERENCE_CHOICES,
         blank=True,
     )
     status = models.CharField(
-        "Переносимость",
+        _("Переносимость"),
         max_length=20,
         choices=STATUS_CHOICES,
         default="Наблюдать",
     )
-    reaction = models.TextField("Нежелательные реакции", blank=True)
-    note = models.TextField("Заметки", blank=True)
+    reaction = models.TextField(_("Нежелательные реакции"), blank=True)
+    note = models.TextField(_("Заметки"), blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         ordering = ["-date", "-id"]
-        verbose_name = "Корм"
-        verbose_name_plural = "Питание"
+        verbose_name = _("Корм")
+        verbose_name_plural = _("Питание")
 
     def __str__(self):
         return f"{self.pet.name}: {self.name}"
@@ -212,17 +231,17 @@ class PushSubscription(models.Model):
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
         related_name="push_subscriptions",
-        verbose_name="Пользователь",
+        verbose_name=_("Пользователь"),
     )
     # адрес push-сервиса браузера, уникален для каждой подписки
-    endpoint = models.URLField("Адрес подписки", max_length=1000, unique=True)
-    p256dh = models.CharField("Ключ p256dh", max_length=200)
-    auth = models.CharField("Ключ auth", max_length=100)
+    endpoint = models.URLField(_("Адрес подписки"), max_length=1000, unique=True)
+    p256dh = models.CharField(_("Ключ p256dh"), max_length=200)
+    auth = models.CharField(_("Ключ auth"), max_length=100)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        verbose_name = "Push-подписка"
-        verbose_name_plural = "Push-подписки"
+        verbose_name = _("Push-подписка")
+        verbose_name_plural = _("Push-подписки")
 
     def __str__(self):
         return f"{self.user}: {self.endpoint[:50]}"
@@ -233,24 +252,26 @@ class Tamagochi(models.Model):
     Положение на экране зависит от размера окна, поэтому хранится в браузере."""
 
     TYPE_CHOICES = (
-        ("dog", "Собака"),
-        ("cat", "Кот"),
+        ("dog", _("Собака")),
+        ("cat", _("Кот")),
     )
 
     owner = models.OneToOneField(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
         related_name="tamagochi",
-        verbose_name="Владелец",
+        verbose_name=_("Владелец"),
     )
-    name = models.CharField("Имя", max_length=20)
-    type = models.CharField("Тип", max_length=3, choices=TYPE_CHOICES, default="dog")
+    name = models.CharField(_("Имя"), max_length=20)
+    type = models.CharField(
+        _("Тип"), max_length=3, choices=TYPE_CHOICES, default="dog"
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
-        verbose_name = "Тамагочи"
-        verbose_name_plural = "Тамагочи"
+        verbose_name = _("Тамагочи")
+        verbose_name_plural = _("Тамагочи")
 
     def __str__(self):
         return str(self.name)
