@@ -1,6 +1,7 @@
 """Обработка запросов"""
 
 import json
+import logging
 from datetime import date
 from decimal import Decimal, InvalidOperation
 
@@ -24,8 +25,11 @@ from django.utils.dateparse import parse_date, parse_time
 from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.generic import View
 
+from .demo import seed_demo
 from .models import Food, History, MedCard, Pet, PushSubscription, Tamagochi, WeightEntry
 from .push import push_enabled
+
+logger = logging.getLogger(__name__)
 
 
 def test(request: HttpRequest) -> HttpResponse:
@@ -406,6 +410,13 @@ class JudgeLoginView(View):
             return bad_request("Это имя занято, введите другое.")
         user.is_active = user.is_staff = user.is_superuser = True
         user.save()
+        # Пустой аккаунт жюри заполняем демо-данными: на защите сразу видно,
+        # как работают график веса, напоминания и питание. Сбой демо не должен
+        # мешать входу, поэтому ошибку только логируем.
+        try:
+            seed_demo(user)
+        except Exception:
+            logger.exception("Не удалось заполнить демо-данные для %s", user.username)
         login(request, user, backend="django.contrib.auth.backends.ModelBackend")
         return JsonResponse(user_to_json(user))
 

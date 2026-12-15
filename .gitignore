@@ -503,6 +503,7 @@ $RECYCLE.BIN/
 .claude
 .kilo
 .vscode
+.opencode
 docs
 
 deploy*

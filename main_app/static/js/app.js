@@ -845,6 +845,15 @@ function profileView() {
         ${pushCard()}
         <section class="card">
           <div class="section-head">
+            <h2>Экскурсия</h2>
+          </div>
+          <p class="muted">Короткий тур по главным экранам: главная, здоровье, напоминания и питание.</p>
+          <div class="actions">
+            <button class="button light" data-action="tour-start">Начать экскурсию</button>
+          </div>
+        </section>
+        <section class="card">
+          <div class="section-head">
             <h2>Безопасность</h2>
           </div>
           <p class="muted">Используйте надёжный пароль, который не совпадает с логином и почтой.</p>
@@ -1454,6 +1463,10 @@ const actions = {
     render();
   },
   export: ({ id }) => exportCalendar(id),
+  "tour-start": () => startTour(),
+  "tour-next": () => nextTourStep(),
+  "tour-prev": () => prevTourStep(),
+  "tour-skip": () => endTour(),
   "auth-mode": ({ mode }) => setAuthMode(mode),
   "auth-close": () => hideAuth(),
   "push-on": async () => {
@@ -1666,6 +1679,7 @@ function showGuest() {
   ui.user = null;
   Object.assign(state, emptyState());
   if ($("#editor").open) $("#editor").close();
+  hideTour();
   PetApp.removePet();
   $("#account-initial").textContent = "?";
   $("#account-name").textContent = "Гость";
@@ -1734,6 +1748,7 @@ async function startApp(user) {
   // без уведомлений приложение работает как обычно, поэтому ошибку только логируем
   await initPush().catch(console.error);
   render();
+  maybeStartTour();
 }
 
 // Обе формы устроены одинаково: проверяем поля, отправляем, при успехе входим в приложение.
@@ -1787,6 +1802,111 @@ handleAuthForm($("#register-form"), {
       password,
     }),
 });
+
+// ---------- Экскурсия по демо-данным ----------
+
+// Четыре подсказки для жюри: что смотреть и где. Маршрут каждой подсказки
+// совпадает с пунктом меню, поэтому тур сам переключает страницы.
+const TOUR_STEPS = [
+  {
+    route: "home",
+    title: "Два питомца уже в системе",
+    text: "В демо-аккаунте есть Барсик и Бублик. На главной видно, что происходит сегодня, ближайшие дела и последние замеры веса.",
+  },
+  {
+    route: "health",
+    title: "Здоровье под контролем",
+    text: "В медкарте — аллергии и хронические болезни, график веса за восемь месяцев (клик по графику раскрывает его крупно) и история процедур с заключениями врача.",
+  },
+  {
+    route: "reminders",
+    title: "Ничего не забыть",
+    text: "Просроченные дела подсвечены, у каждого есть экспорт в календарь. В профиле можно включить push-уведомления: сводка приходит накануне и в день дела.",
+  },
+  {
+    route: "food",
+    title: "Питание и тамагочи",
+    text: "Отмечайте, как питомец переносит корм и что ему нравится. А виртуальный питомец живёт в профиле и гуляет по сайту на всех страницах.",
+  },
+];
+
+let tourStep = 0;
+
+// Тур показывается один раз на аккаунт; повторно его можно запустить из профиля.
+const tourSeenKey = () => `petpulse-tour:${ui.user?.id ?? "guest"}`;
+
+function tourSeen() {
+  try {
+    return localStorage.getItem(tourSeenKey()) === "1";
+  } catch {
+    // приватный режим браузера: считаем, что тур уже показан, чтобы не мешать
+    return true;
+  }
+}
+
+function markTourSeen() {
+  try {
+    localStorage.setItem(tourSeenKey(), "1");
+  } catch {
+    /* нечего запоминать — тур просто покажется ещё раз */
+  }
+}
+
+function showTourStep() {
+  const step = TOUR_STEPS[tourStep];
+  $("#tour-step").textContent = `${tourStep + 1} из ${TOUR_STEPS.length}`;
+  $("#tour-title").textContent = step.title;
+  $("#tour-text").textContent = step.text;
+  document
+    .querySelectorAll("nav a")
+    .forEach((link) => link.classList.toggle("tour-target", link.hash === `#${step.route}`));
+  $("[data-action='tour-prev']").disabled = tourStep === 0;
+  $("[data-action='tour-next']").textContent =
+    tourStep === TOUR_STEPS.length - 1 ? "Начать" : "Далее";
+  if (location.hash !== `#${step.route}`) location.hash = `#${step.route}`;
+}
+
+function startTour() {
+  if (!ui.user) return;
+  tourStep = 0;
+  $("#tour").hidden = false;
+  showTourStep();
+}
+
+function endTour() {
+  hideTour();
+  markTourSeen();
+}
+
+function hideTour() {
+  $("#tour").hidden = true;
+  document
+    .querySelectorAll("nav a.tour-target")
+    .forEach((link) => link.classList.remove("tour-target"));
+}
+
+function nextTourStep() {
+  if (tourStep === TOUR_STEPS.length - 1) {
+    endTour();
+    goHome();
+    render();
+    return;
+  }
+  tourStep += 1;
+  showTourStep();
+}
+
+function prevTourStep() {
+  if (tourStep === 0) return;
+  tourStep -= 1;
+  showTourStep();
+}
+
+// Автозапуск только один раз и только если в аккаунте есть что показывать.
+function maybeStartTour() {
+  if (!ui.user || !state.pets.length || tourSeen()) return;
+  setTimeout(startTour, 500);
+}
 
 // ---------- Запуск ----------
 

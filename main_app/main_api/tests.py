@@ -7,10 +7,12 @@ Accept: application/json, id записи в теле PUT и в ?id= у DELETE.
 
 import io
 import json
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
 from django.contrib.auth import get_user_model
+from django.core.management import call_command
+from django.core.management.base import CommandError
 from django.db import IntegrityError, transaction
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client
@@ -18,6 +20,7 @@ from django.urls import reverse
 from PIL import Image
 
 from main_api.models import Food, History, MedCard, Pet, Tamagochi, WeightEntry
+from main_api.demo import seed_demo
 
 pytestmark = pytest.mark.django_db
 
@@ -1949,3 +1952,148 @@ class TestJudgeLogin:
         settings.JUDGE_LOGIN_ENABLED = False
         assert judge(anon).status_code == 403
         assert anon.get(ME).status_code == 401
+
+
+# ---------- Демо-данные для жюри ----------
+
+TODAY = date(2026, 12, 15)
+
+
+class TestSeedDemo:
+    def test_fills_empty_account(self, owner):
+        result = seed_demo(owner, today=TODAY)
+
+        assert result == {"pets": 2, "weights": 32, "history": 15, "food": 7}
+        assert sorted(Pet.objects.filter(owner=owner).values_list("name", flat=True)) == [
+            "Барсик",
+            "Бублик",
+        ]
+        # у каждого питомца есть медкарта и график веса за восемь месяцев
+        for pet in owner.pets.all():
+            assert pet.med_card is not None
+            dates = list(pet.weight_entries.values_list("date", flat=True))
+            assert len(dates) == 16
+            assert dates == sorted(dates)
+            assert dates[-1] == TODAY
+
+    def test_contains_every_kind_of_reminder(self, owner):
+        seed_demo(owner, today=TODAY)
+        records = History.objects.filter(pet__owner=owner)
+
+        assert records.filter(done=False, date=TODAY).exists(), "дело на сегодня"
+        assert records.filter(done=False, date__gt=TODAY).exists(), "дело в будущем"
+        assert records.filter(done=False, date__lt=TODAY).exists(), "просроченное дело"
+        assert records.filter(done=True, next_date=TODAY + timedelta(days=1)).exists(), (
+            "повтор по расписанию"
+        )
+        assert records.filter(done=True, vet_conclusion__gt="").exists()
+        assert records.filter(done=False, time__isnull=False).exists()
+
+    def test_creates_tamagochi_once(self, owner):
+        seed_demo(owner, today=TODAY)
+        Pet.objects.filter(owner=owner).delete()
+        seed_demo(owner, today=TODAY)
+
+        assert Tamagochi.objects.filter(owner=owner).count() == 1
+
+    def test_does_not_duplicate_existing_data(self, owner):
+        seed_demo(owner, today=TODAY)
+        before = (
+            Pet.objects.count(),
+            WeightEntry.objects.count(),
+            History.objects.count(),
+            Food.objects.count(),
+        )
+
+        assert seed_demo(owner, today=TODAY) is None
+        assert Pet.objects.count() == before[0]
+        assert WeightEntry.objects.count() == before[1]
+        assert History.objects.count() == before[2]
+        assert Food.objects.count() == before[3]
+
+    def test_leaves_other_users_untouched(self, owner, stranger):
+        seed_demo(owner, today=TODAY)
+        assert not Pet.objects.filter(owner=stranger).exists()
+
+
+class TestSeedDemoCommand:
+    def make_judge(self, name="Мария"):
+        return get_user_model().objects.create(
+            username=f"judge-{name}", email=f"judge-{name}@petpulse.local"
+        )
+
+    def test_fills_judge_accounts_by_default(self):
+        user = self.make_judge()
+        out = io.StringIO()
+
+        call_command("seed_demo", stdout=out)
+
+        assert Pet.objects.filter(owner=user).count() == 2
+        assert "питомцев — 2" in out.getvalue()
+
+    def test_user_option_fills_regular_account(self, owner):
+        call_command("seed_demo", "--user", owner.username, stdout=io.StringIO())
+        assert Pet.objects.filter(owner=owner).count() == 2
+
+    def test_user_option_requires_existing_account(self):
+        with pytest.raises(CommandError):
+            call_command("seed_demo", "--user", "нет-такого", stdout=io.StringIO())
+
+    def test_second_run_skips_filled_account(self):
+        self.make_judge()
+        call_command("seed_demo", stdout=io.StringIO())
+        out = io.StringIO()
+
+        call_command("seed_demo", stdout=out)
+
+        assert "пропуск" in out.getvalue()
+        assert Pet.objects.count() == 2
+
+    def test_reset_replaces_data(self):
+        user = self.make_judge()
+        call_command("seed_demo", stdout=io.StringIO())
+        Pet.objects.filter(owner=user).update(name="Старое имя")
+
+        call_command("seed_demo", "--reset", stdout=io.StringIO())
+
+        assert not Pet.objects.filter(owner=user, name="Старое имя").exists()
+        assert Pet.objects.filter(owner=user).count() == 2
+        assert Tamagochi.objects.filter(owner=user).count() == 1
+
+    def test_without_judge_accounts_prints_hint(self):
+        out = io.StringIO()
+        call_command("seed_demo", stdout=out)
+        assert "Аккаунтов жюри пока нет" in out.getvalue()
+
+
+class TestJudgeDemoData:
+    def test_judge_login_fills_new_account(self, anon):
+        response = judge(anon, "Иван")
+
+        assert response.status_code == 200
+        user = get_user_model().objects.get(username="judge-иван")
+        assert Pet.objects.filter(owner=user).count() == 2
+        assert user.tamagochi.name == "Мурзик"
+
+    def test_repeated_login_keeps_account_and_data(self, anon):
+        judge(anon, "Иван")
+        user = get_user_model().objects.get(username="judge-иван")
+        before = Pet.objects.filter(owner=user).count()
+
+        judge(ApiClient(Client()), "Иван")
+
+        assert Pet.objects.filter(owner=user).count() == before
+
+    def test_regular_registration_stays_empty(self, anon):
+        response = anon.post(
+            "/user/auth/register",
+            {
+                "username": "новый",
+                "email": "new@example.com",
+                "password": PASSWORD,
+            },
+        )
+
+        assert response.status_code == 201
+        user = get_user_model().objects.get(username="новый")
+        assert not Pet.objects.filter(owner=user).exists()

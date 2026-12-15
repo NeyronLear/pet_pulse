@@ -161,5 +161,30 @@
   <canvas id="big-weight-chart" width="1100" height="460"></canvas>
 </dialog>
     <div id="toast" role="status"></div>
+    <section
+      id="tour"
+      class="tour"
+      role="dialog"
+      aria-labelledby="tour-title"
+      aria-describedby="tour-text"
+      hidden
+    >
+      <div class="tour-top">
+        <span class="tour-kicker">Экскурсия · <span id="tour-step"></span></span>
+        <button
+          type="button"
+          class="icon"
+          data-action="tour-skip"
+          aria-label="Закрыть экскурсию"
+          title="Закрыть"
+        >×</button>
+      </div>
+      <h2 id="tour-title"></h2>
+      <p id="tour-text"></p>
+      <div class="tour-foot">
+        <button type="button" class="button light" data-action="tour-prev">Назад</button>
+        <button type="button" class="button" data-action="tour-next">Далее</button>
+      </div>
+    </section>
   </body>
 </html>

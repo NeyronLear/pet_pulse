@@ -52,11 +52,23 @@ export async function loadApp({ respond = () => [401, { detail: "Требует�
     addEventListener() {},
   };
   const fetchCalls = [];
+  const storage = new Map();
   const context = {
     document,
     window: { addEventListener() {} },
     location: { hash: "", pathname: "/user/", search: "" },
-    history: { replaceState() {} },
+    // как браузер: replaceState без «#» убирает hash со страницы
+    history: {
+      replaceState(_state, _title, url) {
+        const hashIndex = String(url).indexOf("#");
+        context.location.hash = hashIndex === -1 ? "" : String(url).slice(hashIndex);
+      },
+    },
+    localStorage: {
+      getItem: (key) => (storage.has(key) ? storage.get(key) : null),
+      setItem: (key, value) => storage.set(key, String(value)),
+      removeItem: (key) => storage.delete(key),
+    },
     PetApp: {
       getPet: () => null,
       showPet() {},
@@ -89,6 +101,8 @@ export async function loadApp({ respond = () => [401, { detail: "Требует�
     healthRecord, foodCard, eventRow, replaceItem, PHOTO_MAX_SIZE,
     petAge, lastWeight, nextEventFor, formatWeight,
     drawLineChart, drawWeightCharts, reloadWeights,
+    TOUR_STEPS, startTour, endTour, nextTourStep, prevTourStep,
+    maybeStartTour, tourSeen, location, localStorage,
   })`, context);
   return { app, fetchCalls, $: (selector) => document.querySelector(selector) };
 }

@@ -704,6 +704,81 @@ textarea {
 #toast.show {
   opacity: 1;
 }
+
+/* ---------- Экскурсия по демо-данным ---------- */
+
+/* Карточка поверх страницы: подсказывает, что смотреть, и подсвечивает
+   раздел в навигации. Показывается один раз на аккаунт. Слева внизу —
+   чтобы не спорить с тамагочи, который гуляет справа. */
+.tour {
+  position: fixed;
+  left: calc(235px + 26px);
+  bottom: 26px;
+  z-index: 10000;
+  width: min(370px, calc(100vw - 235px - 52px));
+  padding: 22px 24px;
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  background: white;
+  box-shadow: 0 24px 60px rgb(35 88 70 / 22%);
+  animation: tour-in 240ms ease;
+}
+.tour[hidden] {
+  display: none;
+}
+@keyframes tour-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.tour-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+.tour-kicker {
+  font-size: 11px;
+  font-weight: bold;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.tour h2 {
+  margin: 10px 0 6px;
+  font-size: 20px;
+}
+.tour p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.tour-foot {
+  display: flex;
+  gap: 10px;
+  margin-top: 18px;
+}
+.tour-foot .button {
+  flex: 1;
+}
+nav a.tour-target {
+  background: var(--mint);
+  color: var(--deep);
+  box-shadow: inset 0 0 0 2px var(--green);
+}
+@media (max-width: 760px) {
+  .tour {
+    left: 16px;
+    right: 16px;
+    bottom: 16px;
+    width: auto;
+  }
+}
 :focus-visible {
   outline: 3px solid #1d6f55;
   outline-offset: 3px;
