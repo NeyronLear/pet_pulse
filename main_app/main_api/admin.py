@@ -2,7 +2,16 @@
 
 from django.contrib import admin
 
-from .models import User, Pet, MedCard, Food, History, PushSubscription, Tamagochi
+from .models import (
+    Food,
+    History,
+    MedCard,
+    Pet,
+    PushSubscription,
+    ReminderDispatch,
+    Tamagochi,
+    User,
+)
 
 
 class AdminUser(admin.ModelAdmin):
@@ -140,7 +149,19 @@ class AdminTamagochi(admin.ModelAdmin):
         model = Tamagochi
 
 
+class AdminReminderDispatch(admin.ModelAdmin):
+    """Отметки об отправленных push-сводках для админки"""
+
+    list_display = ["user", "date", "slot", "sent_at"]
+    search_fields = ["user__username"]
+    list_filter = ["slot", "date", "sent_at"]
+
+    class Meta:
+        model = ReminderDispatch
+
+
 admin.site.register(Tamagochi, AdminTamagochi)
+admin.site.register(ReminderDispatch, AdminReminderDispatch)
 admin.site.register(User, AdminUser)
 admin.site.register(Pet, AdminPet)
 admin.site.register(MedCard, AdminMedcard)

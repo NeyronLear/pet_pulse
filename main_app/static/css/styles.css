@@ -716,6 +716,10 @@ p {
 .passport-share-body > div {
   min-width: 0;
 }
+.passport-actions {
+  display: grid;
+  gap: 8px;
+}
 .passport-qr-thumb {
   display: block;
   width: 150px;

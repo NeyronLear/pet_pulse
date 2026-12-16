@@ -8,11 +8,14 @@ Accept: application/json, id записи в теле PUT и в ?id= у DELETE.
 import io
 import json
 import uuid
-from datetime import date, timedelta
+from datetime import date, datetime, time as dt_time, timedelta, timezone as dt_timezone
+from types import SimpleNamespace
+from zoneinfo import ZoneInfo
 
 import pytest
 from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.core.exceptions import ValidationError
 from django.utils import translation
 from django.core.management import call_command
 from django.core.management.base import CommandError
@@ -22,7 +25,17 @@ from django.test import Client
 from django.urls import reverse
 from PIL import Image
 
-from main_api.models import Food, History, MedCard, Pet, Tamagochi, WeightEntry
+from main_api.management.commands import send_reminders as reminders
+from main_api.models import (
+    Food,
+    History,
+    MedCard,
+    Pet,
+    ReminderDispatch,
+    Tamagochi,
+    WeightEntry,
+    validate_timezone,
+)
 from main_api.demo import seed_demo
 
 pytestmark = pytest.mark.django_db
@@ -184,6 +197,13 @@ def test_routes_are_mounted_under_user_prefix(pet):
     assert reverse("pet_passport_qr", args=[pet.public_token]) == (
         f"/user/p/{pet.public_token}/qr.svg"
     )
+    assert reverse("pet_passport_pdf", args=[pet.public_token]) == (
+        f"/user/p/{pet.public_token}/passport.pdf"
+    )
+    assert reverse("pet_passport_rotate", args=[pet.id]) == (
+        f"/user/pet_passport/{pet.id}/rotate"
+    )
+    assert reverse("timezone") == "/user/auth/timezone"
 
 
 def test_healthcheck(client):
@@ -575,6 +595,18 @@ class TestHistory:
 
 # ---------- Публичный QR-паспорт ----------
 
+PUBLIC_PASSPORT_HEADERS = {
+    "X-Robots-Tag": "noindex, nofollow",
+    "Cache-Control": "no-store",
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+}
+
+
+def assert_public_passport_headers(response):
+    for header, value in PUBLIC_PASSPORT_HEADERS.items():
+        assert response[header] == value, f"заголовок {header}"
+
 
 class TestPetPassport:
     @pytest.fixture
@@ -643,8 +675,7 @@ class TestPetPassport:
         assert "owner@example.com" not in html
         assert "<svg" in html
         assert "noindex" in html
-        assert response["X-Robots-Tag"] == "noindex, nofollow"
-        assert response["Cache-Control"] == "no-store"
+        assert_public_passport_headers(response)
 
     def test_public_page_without_medcard(self, client, pet):
         response = client.get(reverse("pet_passport", args=[pet.public_token]))
@@ -667,11 +698,91 @@ class TestPetPassport:
         assert b"<svg" in response.content
         assert b"viewBox=" in response.content
         assert b"shape-rendering=\"crispEdges\"" in response.content
-        assert response["X-Robots-Tag"] == "noindex, nofollow"
+        assert_public_passport_headers(response)
 
     def test_qr_unknown_token_is_404(self, client):
         url = reverse("pet_passport_qr", args=[uuid.uuid4()])
         assert client.get(url).status_code == 404
+
+    def test_pdf_endpoint_returns_pdf(self, client, pet, card, medical_history):
+        response = client.get(reverse("pet_passport_pdf", args=[pet.public_token]))
+
+        assert response.status_code == 200
+        assert response["Content-Type"] == "application/pdf"
+        assert (
+            response["Content-Disposition"]
+            == 'attachment; filename="pet-passport.pdf"'
+        )
+        assert_public_passport_headers(response)
+        assert response.content.startswith(b"%PDF")
+        assert response.content.rstrip().endswith(b"%%EOF")
+
+    def test_pdf_without_medcard_is_valid(self, client, pet):
+        response = client.get(reverse("pet_passport_pdf", args=[pet.public_token]))
+        assert response.status_code == 200
+        assert response.content.startswith(b"%PDF")
+
+    def test_pdf_unknown_token_is_404(self, client):
+        url = reverse("pet_passport_pdf", args=[uuid.uuid4()])
+        assert client.get(url).status_code == 404
+
+    def test_pdf_uses_same_safe_data_as_html(
+        self, client, pet, card, medical_history, monkeypatch
+    ):
+        owner = pet.owner
+        owner.first_name = "Иван"
+        owner.last_name = "Петров"
+        owner.phone = "+7 999 123-45-67"
+        owner.save()
+        card.chronic_conditions = "Хронический гастрит"
+        card.notes = "Личная заметка владельца"
+        card.save()
+        captured = {}
+
+        def fake_build(**kwargs):
+            captured.update(kwargs)
+            return b"%PDF-fake"
+
+        monkeypatch.setattr("main_api.views.build_passport_pdf", fake_build)
+        response = client.get(reverse("pet_passport_pdf", args=[pet.public_token]))
+
+        assert response.status_code == 200
+        assert response.content == b"%PDF-fake"
+        assert captured["owner_name"] == "Иван Петров"
+        assert captured["species_label"] == "Кот"
+        assert str(captured["medcard"].weight) == "4.80"
+        assert captured["medcard"].allergies == "Курица"
+        assert [visit.title for visit in captured["visits"]] == ["Осмотр уха"]
+        assert [item.title for item in captured["medications"]] == ["Капли для ушей"]
+        assert list(captured["prevention"]) == []
+        assert all(
+            record.done
+            for record in (
+                list(captured["visits"])
+                + list(captured["medications"])
+                + list(captured["prevention"])
+            )
+        )
+        assert captured["public_url"] == (
+            f"http://testserver/user/p/{pet.public_token}"
+        )
+
+    def test_english_pdf_passes_english_labels(
+        self, pet, medical_history, monkeypatch
+    ):
+        captured = {}
+
+        def fake_build(**kwargs):
+            captured.update(kwargs)
+            return b"%PDF-fake"
+
+        monkeypatch.setattr("main_api.views.build_passport_pdf", fake_build)
+        response = Client(HTTP_ACCEPT_LANGUAGE="en").get(
+            reverse("pet_passport_pdf", args=[pet.public_token])
+        )
+
+        assert response.status_code == 200
+        assert captured["species_label"] == "Cat"
 
     def test_english_passport(self, client, pet, medical_history):
         response = Client(HTTP_ACCEPT_LANGUAGE="en").get(
@@ -780,6 +891,140 @@ class TestPetPassport:
 
     def test_malformed_token_is_404(self, client):
         assert client.get("/user/p/not-a-uuid").status_code == 404
+
+
+def passport_pdf_url(token):
+    return reverse("pet_passport_pdf", args=[token])
+
+
+def passport_rotate_url(pet_id):
+    return reverse("pet_passport_rotate", args=[pet_id])
+
+
+class TestPetPassportSecurity:
+    def test_rotate_requires_login(self, anon, pet):
+        response = anon.post(passport_rotate_url(pet.id))
+        assert response.status_code == 401
+
+    def test_rotate_requires_csrf(self, owner, pet):
+        client = Client(enforce_csrf_checks=True)
+        client.force_login(owner)
+        response = ApiClient(client).post(passport_rotate_url(pet.id))
+        assert response.status_code == 403
+        pet.refresh_from_db()
+        assert pet.public_token
+
+    def test_rotate_foreign_or_unknown_pet_is_404(self, api, pet, stranger, other_pet):
+        assert api.post(passport_rotate_url(9999)).status_code == 404
+        stranger_api = logged_in(stranger)
+        assert stranger_api.post(passport_rotate_url(pet.id)).status_code == 404
+
+    def test_rotate_only_allows_post(self, api, pet):
+        assert api.get(passport_rotate_url(pet.id)).status_code == 405
+
+    def test_rotate_invalidates_old_links_and_keeps_new_working(self, api, pet):
+        old_token = str(pet.public_token)
+        anonymous = Client()
+        for url in (
+            reverse("pet_passport", args=[old_token]),
+            reverse("pet_passport_qr", args=[old_token]),
+            passport_pdf_url(old_token),
+        ):
+            assert anonymous.get(url).status_code == 200
+
+        response = api.post(passport_rotate_url(pet.id))
+
+        assert response.status_code == 200
+        data = response.json()
+        pet.refresh_from_db()
+        new_token = str(pet.public_token)
+        assert new_token != old_token
+        assert data["public_token"] == new_token
+        assert data["name"] == pet.name
+
+        for url in (
+            reverse("pet_passport", args=[old_token]),
+            reverse("pet_passport_qr", args=[old_token]),
+            passport_pdf_url(old_token),
+        ):
+            assert anonymous.get(url).status_code == 404
+        for url in (
+            reverse("pet_passport", args=[new_token]),
+            reverse("pet_passport_qr", args=[new_token]),
+            passport_pdf_url(new_token),
+        ):
+            response = anonymous.get(url)
+            assert response.status_code == 200
+            assert_public_passport_headers(response)
+
+
+class TestPetPassportRateLimit:
+    def test_ip_limit_returns_429_with_security_headers(
+        self, client, pet, settings
+    ):
+        settings.PASSPORT_RATE_LIMIT_IP = 2
+        settings.PASSPORT_RATE_LIMIT_TOKEN = 100
+        url = reverse("pet_passport", args=[pet.public_token])
+
+        assert client.get(url).status_code == 200
+        assert client.get(url).status_code == 200
+        response = client.get(url)
+
+        assert response.status_code == 429
+        assert response.json()["detail"] == (
+            "Слишком много запросов. Попробуйте позже."
+        )
+        assert int(response["Retry-After"]) >= 1
+        assert_public_passport_headers(response)
+
+    def test_ip_limit_is_shared_by_html_qr_and_pdf(self, client, pet, settings):
+        settings.PASSPORT_RATE_LIMIT_IP = 2
+        settings.PASSPORT_RATE_LIMIT_TOKEN = 100
+        token = pet.public_token
+
+        assert client.get(reverse("pet_passport", args=[token])).status_code == 200
+        assert client.get(reverse("pet_passport_qr", args=[token])).status_code == 200
+        assert client.get(passport_pdf_url(token)).status_code == 429
+
+    def test_ip_from_x_real_ip_has_separate_bucket(self, client, pet, settings):
+        settings.PASSPORT_RATE_LIMIT_IP = 1
+        settings.PASSPORT_RATE_LIMIT_TOKEN = 100
+        url = reverse("pet_passport", args=[pet.public_token])
+
+        assert client.get(url, HTTP_X_REAL_IP="203.0.113.10").status_code == 200
+        assert client.get(url, HTTP_X_REAL_IP="203.0.113.10").status_code == 429
+        assert client.get(url, HTTP_X_REAL_IP="203.0.113.11").status_code == 200
+
+    def test_token_limit_does_not_block_other_pets(self, client, pet, other_pet, settings):
+        settings.PASSPORT_RATE_LIMIT_IP = 100
+        settings.PASSPORT_RATE_LIMIT_TOKEN = 2
+        token = pet.public_token
+
+        assert client.get(reverse("pet_passport", args=[token])).status_code == 200
+        assert client.get(reverse("pet_passport_qr", args=[token])).status_code == 200
+        assert client.get(passport_pdf_url(token)).status_code == 429
+        assert (
+            client.get(
+                reverse("pet_passport", args=[other_pet.public_token])
+            ).status_code
+            == 200
+        )
+
+    def test_limit_resets_after_window(self, client, pet, settings, monkeypatch):
+        settings.PASSPORT_RATE_LIMIT_IP = 1
+        settings.PASSPORT_RATE_LIMIT_TOKEN = 100
+        settings.PASSPORT_RATE_WINDOW = 60
+        url = reverse("pet_passport", args=[pet.public_token])
+        clock = {"now": 1000.0}
+        monkeypatch.setattr(
+            "main_api.views.time",
+            SimpleNamespace(time=lambda: clock["now"]),
+        )
+
+        assert client.get(url).status_code == 200
+        assert client.get(url).status_code == 429
+        clock["now"] += 61
+        assert client.get(url).status_code == 200
 
 
 # ---------- Питание ----------
@@ -1431,6 +1676,34 @@ class TestAuth:
     def test_register_rejects_invalid_json(self, anon):
         assert anon.post(REGISTER, "{not json").status_code == 400
 
+    def test_register_default_timezone_is_utc(self, anon):
+        response = anon.post(REGISTER, register_body())
+        assert response.status_code == 201
+        assert response.json()["timezone"] == "UTC"
+        assert get_user_model().objects.get(username="anna").timezone == "UTC"
+
+    def test_register_blank_timezone_defaults_to_utc(self, anon):
+        for value in ("", "  "):
+            response = anon.post(REGISTER, register_body(timezone=value))
+            assert response.status_code == 201
+            assert response.json()["timezone"] == "UTC"
+            get_user_model().objects.all().delete()
+
+    def test_register_saves_timezone(self, anon):
+        response = anon.post(REGISTER, register_body(timezone="Europe/Moscow"))
+        assert response.status_code == 201
+        assert response.json()["timezone"] == "Europe/Moscow"
+        assert get_user_model().objects.get(username="anna").timezone == "Europe/Moscow"
+
+    @pytest.mark.parametrize(
+        "timezone", ["Mars/Olympus", 123, ["Europe/Moscow"], "Europe/Moscow; DROP"]
+    )
+    def test_register_rejects_invalid_timezone(self, anon, timezone):
+        response = anon.post(REGISTER, register_body(timezone=timezone))
+        assert response.status_code == 400
+        assert response.json()["detail"] == "Неизвестный часовой пояс."
+        assert not get_user_model().objects.exists()
+
     @pytest.mark.parametrize("login", ["anna", "anna@example.com", "ANNA@example.com"])
     def test_login_by_username_or_email(self, anon, member, login):
         response = anon.post(LOGIN, {"login": login, "password": PASSWORD})
@@ -1514,8 +1787,10 @@ class TestProfile:
             "date_joined",
             "is_staff",
             "language",
+            "timezone",
         }
         assert data["date_joined"] == owner.date_joined.date().isoformat()
+        assert data["timezone"] == "UTC"
 
     def test_update_profile(self, api, owner):
         body = profile_body(
@@ -1535,6 +1810,32 @@ class TestProfile:
     def test_update_keeps_session(self, api):
         api.put(ME, profile_body(username="renamed"))
         assert api.get(ME).json()["username"] == "renamed"
+
+    def test_update_timezone(self, api, owner):
+        response = api.put(ME, profile_body(timezone="Europe/Moscow"))
+        assert response.status_code == 200
+        assert response.json()["timezone"] == "Europe/Moscow"
+        owner.refresh_from_db()
+        assert owner.timezone == "Europe/Moscow"
+
+    def test_update_keeps_timezone_when_not_sent(self, api, owner):
+        owner.timezone = "Asia/Vladivostok"
+        owner.save()
+        response = api.put(ME, profile_body(first_name="Анна"))
+        assert response.status_code == 200
+        assert response.json()["timezone"] == "Asia/Vladivostok"
+        owner.refresh_from_db()
+        assert owner.timezone == "Asia/Vladivostok"
+
+    @pytest.mark.parametrize("timezone", ["Mars/Olympus", "", "  ", 123, None])
+    def test_update_rejects_invalid_timezone(self, api, owner, timezone):
+        owner.timezone = "Europe/Moscow"
+        owner.save()
+        response = api.put(ME, profile_body(timezone=timezone))
+        assert response.status_code == 400
+        assert response.json()["detail"] == "Неизвестный часовой пояс."
+        owner.refresh_from_db()
+        assert owner.timezone == "Europe/Moscow"
 
     @pytest.mark.parametrize(
         "overrides",
@@ -1612,6 +1913,73 @@ class TestProfile:
             ).status_code
             == 403
         )
+
+
+TIMEZONE_URL = "/user/auth/timezone"
+
+
+class TestTimezone:
+    def test_model_defaults_and_validation(self, owner):
+        assert owner.timezone == "UTC"
+        validate_timezone("Europe/Moscow")
+        validate_timezone("UTC")
+        for bad in ("Mars/Olympus", "", "Europe/Moscow ", 123):
+            with pytest.raises(ValidationError):
+                validate_timezone(bad)
+        owner.timezone = "Europe/Moscow"
+        owner.full_clean(exclude=["password"])
+        owner.timezone = "Nowhere/City"
+        with pytest.raises(ValidationError):
+            owner.full_clean(exclude=["password"])
+
+    def test_requires_login(self, anon):
+        response = anon.post(TIMEZONE_URL, {"timezone": "Europe/Moscow"})
+        assert response.status_code == 401
+
+    def test_requires_csrf(self, owner):
+        client = Client(enforce_csrf_checks=True)
+        client.force_login(owner)
+        response = ApiClient(client).post(TIMEZONE_URL, {"timezone": "Europe/Moscow"})
+        assert response.status_code == 403
+        owner.refresh_from_db()
+        assert owner.timezone == "UTC"
+
+    def test_only_post(self, api):
+        assert api.get(TIMEZONE_URL).status_code == 405
+
+    def test_updates_timezone(self, api, owner):
+        response = api.post(TIMEZONE_URL, {"timezone": "Europe/Moscow"})
+        assert response.status_code == 200
+        assert response.json() == {"timezone": "Europe/Moscow"}
+        owner.refresh_from_db()
+        assert owner.timezone == "Europe/Moscow"
+
+    @pytest.mark.parametrize(
+        "body",
+        [
+            {"timezone": "Mars/Olympus"},
+            {"timezone": "  "},
+            {"timezone": ""},
+            {"timezone": None},
+            {"timezone": 123},
+            {},
+        ],
+    )
+    def test_rejects_invalid_timezone(self, api, owner, body):
+        owner.timezone = "Europe/Moscow"
+        owner.save()
+        response = api.post(TIMEZONE_URL, body)
+        assert response.status_code == 400
+        assert response.json()["detail"] == "Неизвестный часовой пояс."
+        owner.refresh_from_db()
+        assert owner.timezone == "Europe/Moscow"
+
+    def test_error_in_english(self, member):
+        client = Client(HTTP_ACCEPT_LANGUAGE="en")
+        client.force_login(member)
+        response = ApiClient(client).post(TIMEZONE_URL, {"timezone": "Bad/Zone"})
+        assert response.status_code == 400
+        assert response.json()["detail"] == "Unknown timezone."
 
 
 # ---------- Контракт с app.js: полный круг запросов ----------
@@ -2627,3 +2995,247 @@ class TestLocalizedApi:
 
         assert reminders[user_en] == ["Today: Walk (Barsik)"]
         assert reminders[user_ru] == ["Сегодня: Прогулка (Барсик)"]
+
+
+# ---------- Часовые пояса и локальные напоминания ----------
+
+
+class TestTimezoneReminders:
+    def test_morning_collects_today_undone_tasks_with_time(self, collect_reminders):
+        user = get_user_model().objects.create(
+            username="rem-ru", email="rem-ru@example.com"
+        )
+        pet = Pet.objects.create(owner=user, name="Барсик")
+        History.objects.create(pet=pet, title="Прогулка", date=TODAY)
+        History.objects.create(
+            pet=pet, title="Кормление", date=TODAY, time=dt_time(9, 30)
+        )
+        History.objects.create(pet=pet, title="Сделано", date=TODAY, done=True)
+        History.objects.create(
+            pet=pet, title="Завтра", date=TODAY + timedelta(days=1)
+        )
+
+        lines = collect_reminders(TODAY)
+
+        assert sorted(lines[user]) == sorted(
+            [
+                "Сегодня: Прогулка (Барсик)",
+                "Сегодня в 09:30: Кормление (Барсик)",
+            ]
+        )
+        assert len(lines[user]) == 2
+
+    def test_evening_collects_tomorrow_tasks_and_repeats(self, collect_reminders):
+        tomorrow = TODAY + timedelta(days=1)
+        user = get_user_model().objects.create(
+            username="rem-ru", email="rem-ru@example.com"
+        )
+        pet = Pet.objects.create(owner=user, name="Барсик")
+        History.objects.create(
+            pet=pet,
+            title="Завтрашний визит",
+            date=tomorrow,
+            time=dt_time(10, 0),
+        )
+        History.objects.create(
+            pet=pet,
+            title="Прививка",
+            date=date(2026, 1, 1),
+            done=True,
+            next_date=tomorrow,
+        )
+        History.objects.create(pet=pet, title="Сегодня", date=TODAY)
+        History.objects.create(
+            pet=pet, title="Сделано завтра", date=tomorrow, done=True
+        )
+        History.objects.create(
+            pet=pet,
+            title="Другой повтор",
+            date=date(2026, 1, 1),
+            done=True,
+            next_date=tomorrow + timedelta(days=1),
+        )
+
+        lines = collect_reminders(TODAY, "evening")
+
+        assert sorted(lines[user]) == sorted(
+            [
+                "Завтра в 10:00: Завтрашний визит (Барсик)",
+                "Завтра повторить: Прививка (Барсик)",
+            ]
+        )
+        assert len(lines[user]) == 2
+
+    def test_evening_in_english(self, collect_reminders):
+        tomorrow = TODAY + timedelta(days=1)
+        user = get_user_model().objects.create(
+            username="rem-en", email="rem-en@example.com", language="en"
+        )
+        pet = Pet.objects.create(owner=user, name="Barsik")
+        History.objects.create(pet=pet, title="Walk", date=tomorrow)
+        History.objects.create(
+            pet=pet,
+            title="Vaccination",
+            date=date(2026, 1, 1),
+            done=True,
+            next_date=tomorrow,
+        )
+
+        lines = collect_reminders(TODAY, "evening")
+
+        assert sorted(lines[user]) == sorted(
+            [
+                "Tomorrow: Walk (Barsik)",
+                "Repeat tomorrow: Vaccination (Barsik)",
+            ]
+        )
+
+    def test_unknown_slot_raises(self, collect_reminders):
+        with pytest.raises(ValueError):
+            collect_reminders(TODAY, "night")
+
+    def test_zone_falls_back_to_utc(self):
+        assert reminders._user_zone("Europe/Moscow") == ZoneInfo("Europe/Moscow")
+        assert reminders._user_zone(None) == ZoneInfo("UTC")
+        assert reminders._user_zone("") == ZoneInfo("UTC")
+        assert reminders._user_zone("Bad/Zone") == ZoneInfo("UTC")
+
+
+class TestSendRemindersCommand:
+    @pytest.fixture
+    def push(self, monkeypatch):
+        pushes = []
+        monkeypatch.setattr(reminders, "push_enabled", lambda: True)
+        monkeypatch.setattr(
+            reminders,
+            "send_push",
+            lambda user, title, body, url: pushes.append((user, title, body, url))
+            or 1,
+        )
+        return pushes
+
+    def set_now(self, monkeypatch, now):
+        monkeypatch.setattr(
+            reminders, "timezone", SimpleNamespace(now=lambda: now)
+        )
+
+    def run_command(self, *args):
+        out = io.StringIO()
+        call_command("send_reminders", *args, stdout=out)
+        return out.getvalue()
+
+    def test_morning_sends_at_local_8_and_dedupes(self, owner, monkeypatch, push):
+        self.set_now(
+            monkeypatch, datetime(2026, 12, 16, 5, 0, tzinfo=dt_timezone.utc)
+        )
+        owner.timezone = "Europe/Moscow"
+        owner.save()
+        pet = Pet.objects.create(owner=owner, name="Барсик")
+        History.objects.create(pet=pet, title="Прогулка", date=date(2026, 12, 16))
+
+        out = self.run_command()
+
+        assert len(push) == 1
+        user, title, body, url = push[0]
+        assert user == owner
+        assert title == "PetPulse: напоминание"
+        assert body == "Сегодня: Прогулка (Барсик)"
+        assert url == "/user/#reminders"
+        assert ReminderDispatch.objects.filter(
+            user=owner, date=date(2026, 12, 16), slot="morning"
+        ).exists()
+        assert "Пользователей с напоминаниями: 1, отправлено push: 1" in out
+
+        again = self.run_command()
+        assert len(push) == 1
+        assert ReminderDispatch.objects.filter(user=owner).count() == 1
+        assert "отправлено push: 0" in again
+
+    def test_evening_sends_at_local_20_for_tomorrow(self, owner, monkeypatch, push):
+        self.set_now(
+            monkeypatch, datetime(2026, 12, 16, 17, 0, tzinfo=dt_timezone.utc)
+        )
+        owner.timezone = "Europe/Moscow"
+        owner.save()
+        pet = Pet.objects.create(owner=owner, name="Барсик")
+        History.objects.create(
+            pet=pet, title="Осмотр", date=date(2026, 12, 17), time=dt_time(9, 0)
+        )
+        History.objects.create(
+            pet=pet,
+            title="Прививка",
+            date=date(2026, 1, 1),
+            done=True,
+            next_date=date(2026, 12, 17),
+        )
+
+        self.run_command()
+
+        assert len(push) == 1
+        _, title, body, _ = push[0]
+        assert title == "PetPulse: дел — 2"
+        assert sorted(body.splitlines()) == sorted(
+            [
+                "Завтра в 09:00: Осмотр (Барсик)",
+                "Завтра повторить: Прививка (Барсик)",
+            ]
+        )
+        assert ReminderDispatch.objects.filter(
+            user=owner, date=date(2026, 12, 16), slot="evening"
+        ).exists()
+
+    def test_only_users_at_their_local_slot_hour_receive(
+        self, owner, stranger, monkeypatch, push
+    ):
+        self.set_now(
+            monkeypatch, datetime(2026, 12, 16, 5, 0, tzinfo=dt_timezone.utc)
+        )
+        owner.timezone = "Europe/Moscow"  # 08:00 — утро
+        owner.save()
+        stranger.timezone = "UTC"  # 05:00 — не слот
+        stranger.save()
+        for user in (owner, stranger):
+            pet = Pet.objects.create(owner=user, name="Питомец")
+            History.objects.create(
+                pet=pet, title="Дело", date=date(2026, 12, 16)
+            )
+
+        self.run_command()
+
+        assert [user.username for user, *_ in push] == [owner.username]
+        assert not ReminderDispatch.objects.filter(user=stranger).exists()
+
+    def test_off_slot_hour_sends_nothing(self, owner, monkeypatch, push):
+        self.set_now(
+            monkeypatch, datetime(2026, 12, 16, 12, 0, tzinfo=dt_timezone.utc)
+        )
+        pet = Pet.objects.create(owner=owner, name="Барсик")
+        History.objects.create(pet=pet, title="Прогулка", date=date(2026, 12, 16))
+
+        out = self.run_command()
+
+        assert push == []
+        assert not ReminderDispatch.objects.exists()
+        assert "отправлено push: 0" in out
+
+    def test_dry_run_prints_without_sending_or_marking(self, owner, monkeypatch):
+        self.set_now(
+            monkeypatch, datetime(2026, 12, 16, 5, 0, tzinfo=dt_timezone.utc)
+        )
+        owner.timezone = "Europe/Moscow"
+        owner.save()
+        pet = Pet.objects.create(owner=owner, name="Барсик")
+        History.objects.create(pet=pet, title="Прогулка", date=date(2026, 12, 16))
+        monkeypatch.setattr(reminders, "push_enabled", lambda: False)
+
+        out = self.run_command("--dry-run")
+
+        assert owner.username in out
+        assert "Сегодня: Прогулка (Барсик)" in out
+        assert not ReminderDispatch.objects.exists()
+
+    def test_push_disabled_without_dry_run(self, monkeypatch):
+        monkeypatch.setattr(reminders, "push_enabled", lambda: False)
+        out, err = io.StringIO(), io.StringIO()
+        call_command("send_reminders", stdout=out, stderr=err)
+        assert "VAPID-ключи не заданы, push выключен." in err.getvalue()

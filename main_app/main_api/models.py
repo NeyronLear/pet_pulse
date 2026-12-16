@@ -1,12 +1,22 @@
 """Модели БД приложения"""
 
 import uuid
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from django.conf import settings
 from django.contrib.auth.models import AbstractUser
 from django.contrib.auth.validators import UnicodeUsernameValidator
+from django.core.exceptions import ValidationError
 from django.db import models
 from django.utils.translation import gettext_lazy as _
+
+
+def validate_timezone(value: str):
+    """Проверяет, что значение — известный IANA-часовой пояс (Europe/Moscow, UTC)."""
+    try:
+        ZoneInfo(value)
+    except (ZoneInfoNotFoundError, ValueError, TypeError):
+        raise ValidationError(_("Неизвестный часовой пояс."))
 
 
 class UsernameValidator(UnicodeUsernameValidator):
@@ -45,6 +55,14 @@ class User(AbstractUser):
         max_length=2,
         choices=LANGUAGE_CHOICES,
         default="ru",
+    )
+    # IANA-зона (например, Europe/Moscow): по ней send_reminders понимает,
+    # когда у пользователя локальные 08:00 и 20:00.
+    timezone = models.CharField(
+        _("Часовой пояс"),
+        max_length=64,
+        default="UTC",
+        validators=[validate_timezone],
     )
 
     class Meta:
@@ -256,6 +274,40 @@ class PushSubscription(models.Model):
 
     def __str__(self):
         return f"{self.user}: {self.endpoint[:50]}"
+
+
+class ReminderDispatch(models.Model):
+    """Отметка об уже отправленной сводке: один слот в локальный день пользователя.
+    Защищает от повторной отправки, если cron или ручной запуск сработал ещё раз."""
+
+    SLOT_CHOICES = (
+        ("morning", _("Утро")),
+        ("evening", _("Вечер")),
+    )
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="reminder_dispatches",
+        verbose_name=_("Пользователь"),
+    )
+    date = models.DateField(_("Локальная дата"))
+    slot = models.CharField(_("Слот"), max_length=10, choices=SLOT_CHOICES)
+    sent_at = models.DateTimeField(_("Отправлено"), auto_now_add=True)
+
+    class Meta:
+        ordering = ["-date", "-id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "date", "slot"],
+                name="unique_reminder_dispatch_slot",
+            )
+        ]
+        verbose_name = _("Отправленное напоминание")
+        verbose_name_plural = _("Отправленные напоминания")
+
+    def __str__(self):
+        return f"{self.user}: {self.date} ({self.slot})"
 
 
 class Tamagochi(models.Model):

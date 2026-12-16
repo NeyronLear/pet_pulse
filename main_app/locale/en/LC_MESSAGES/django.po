@@ -80,9 +80,9 @@ msgstr "%(when)s: %(title)s (%(pet)s)"
 msgid "Завтра повторить: %(title)s (%(pet)s)"
 msgstr "Repeat tomorrow: %(title)s (%(pet)s)"
 
-#: main_api/management/commands/send_reminders.py:58
-msgid "Отправляет push-напоминания о делах на сегодня и завтра"
-msgstr "Sends push reminders about tasks for today and tomorrow"
+#: main_api/management/commands/send_reminders.py
+msgid "Отправляет push-напоминания в локальные 08:00 и 20:00"
+msgstr "Sends push reminders at local 08:00 and 20:00"
 
 #: main_api/management/commands/send_reminders.py:64
 msgid "Только показать, что было бы отправлено"
@@ -771,6 +771,51 @@ msgstr "Tamagotchi name is required."
 #: main_api/views.py:1021
 msgid "Неполные данные подписки."
 msgstr "Incomplete subscription data."
+
+#: main_api/models.py
+msgid "Часовой пояс"
+msgstr "Timezone"
+
+#: main_api/models.py
+msgid "Утро"
+msgstr "Morning"
+
+#: main_api/models.py
+msgid "Вечер"
+msgstr "Evening"
+
+#: main_api/models.py
+msgid "Локальная дата"
+msgstr "Local date"
+
+#: main_api/models.py
+msgid "Слот"
+msgstr "Slot"
+
+#: main_api/models.py
+msgid "Отправлено"
+msgstr "Sent at"
+
+#: main_api/models.py
+msgid "Отправленное напоминание"
+msgstr "Sent reminder"
+
+#: main_api/models.py
+msgid "Отправленные напоминания"
+msgstr "Sent reminders"
+
+#: main_api/models.py
+#: main_api/views.py
+msgid "Неизвестный часовой пояс."
+msgstr "Unknown timezone."
+
+#: main_api/views.py
+msgid "Слишком много запросов. Попробуйте позже."
+msgstr "Too many requests. Please try again later."
+
+#: main_api/templates/main_api/passport.html
+msgid "Скачать PDF"
+msgstr "Download PDF"
 
 # Demo data is translated at runtime via gettext(), so these msgids are not
 # discovered by makemessages. Keep them when regenerating this catalog.

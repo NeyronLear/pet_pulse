@@ -20,7 +20,7 @@ JUDGE_LOGIN_ENABLED = os.environ.get("JUDGE_LOGIN_ENABLED", "1") != "0"
 # отбрасывает sessionid/csrftoken и сразу после логина приходит 401.
 HTTPS = bool(os.environ.get("FQDN"))
 
-CSRF_TRUSTED_ORIGINS = [f"https://{os.environ.get("FQDN")}"] if HTTPS else []
+CSRF_TRUSTED_ORIGINS = [f"https://{os.environ.get('FQDN')}"] if HTTPS else []
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 SESSION_COOKIE_SECURE = HTTPS
 CSRF_COOKIE_SECURE = HTTPS
@@ -76,10 +76,30 @@ WSGI_APPLICATION = "backend.wsgi.application"
 
 DATABASES = {
     "default": {
-        "ENGINE": "django.db.backends.sqlite3",
-        "NAME": os.environ.get("DB_PATH", BASE_DIR / "db.sqlite3"),
+        "ENGINE": "django.db.backends.postgresql",
+        "NAME": os.environ.get("DB_NAME", "django_db"),
+        "USER": os.environ.get("DB_USER", "user_db"),
+        "PASSWORD": os.environ.get("DB_PASSWORD", "fake"),
+        "HOST": os.environ.get("DB_HOST", "127.0.0.1"),
+        "PORT": os.environ.get("DB_PORT", "5432"),
     }
 }
+
+
+# Кэш лимитов публичного паспорта и счётчик запросов должен быть общим для
+# всех gunicorn-воркеров, поэтому файловый кэш на диске, а не локальная память.
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.filebased.FileBasedCache",
+        "LOCATION": os.environ.get("CACHE_DIR", str(BASE_DIR / "cache")),
+        "OPTIONS": {"MAX_ENTRIES": 10000},
+    }
+}
+
+# Лимиты запросов к публичному паспорту (HTML, QR, PDF) на IP и на токен.
+PASSPORT_RATE_LIMIT_IP = int(os.environ.get("PASSPORT_RATE_LIMIT_IP", "60"))
+PASSPORT_RATE_LIMIT_TOKEN = int(os.environ.get("PASSPORT_RATE_LIMIT_TOKEN", "30"))
+PASSPORT_RATE_WINDOW = int(os.environ.get("PASSPORT_RATE_WINDOW", "60"))
 
 
 AUTH_PASSWORD_VALIDATORS = [

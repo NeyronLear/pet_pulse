@@ -17,9 +17,14 @@
         <a class="logo" href="{% url 'main' %}">
           <img src="{% static 'img/logo.jpeg' %}" alt="" /> PetPulse
         </a>
-        <button type="button" class="button light" onclick="window.print()">
-          {% trans "Распечатать" %}
-        </button>
+        <div class="actions">
+          <a class="button light" href="{% url 'pet_passport_pdf' pet.public_token %}">
+            {% trans "Скачать PDF" %}
+          </a>
+          <button type="button" class="button light" onclick="window.print()">
+            {% trans "Распечатать" %}
+          </button>
+        </div>
       </header>
 
       <article class="passport-card">

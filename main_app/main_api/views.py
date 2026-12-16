@@ -3,6 +3,9 @@
 import io
 import json
 import logging
+import math
+import time
+import uuid
 from datetime import date
 from decimal import Decimal, InvalidOperation
 
@@ -17,6 +20,7 @@ from django.contrib.auth import (
     update_session_auth_hash,
 )
 from django.contrib.auth.password_validation import validate_password
+from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.http import HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, render
@@ -39,7 +43,9 @@ from .models import (
     PushSubscription,
     Tamagochi,
     WeightEntry,
+    validate_timezone,
 )
+from .passport_pdf import build_passport_pdf
 from .push import push_enabled
 
 logger = logging.getLogger(__name__)
@@ -346,6 +352,15 @@ class PetPhotoView(LoginRequiredJsonMixin, View):
 # ---------- Регистрация, вход и выход (/auth/...) ----------
 
 
+def _clean_timezone(value):
+    """Строка с именем IANA-зоны; пустое/нестроковое значение — None."""
+    if value in (None, ""):
+        return None
+    if not isinstance(value, str):
+        raise ValueError("bad timezone")
+    return value.strip()
+
+
 def user_to_json(user) -> dict:
     return {
         "id": user.id,
@@ -357,6 +372,7 @@ def user_to_json(user) -> dict:
         "date_joined": _iso(user.date_joined.date()),
         "is_staff": user.is_staff,
         "language": user.language,
+        "timezone": user.timezone or "UTC",
     }
 
 
@@ -375,11 +391,17 @@ class RegisterView(View):
         if not username or not email or not password:
             return bad_request(_("Логин, почта и пароль обязательны."))
 
+        try:
+            timezone = _clean_timezone(data.get("timezone")) or "UTC"
+        except ValueError:
+            return bad_request(_("Неизвестный часовой пояс."))
+
         user = get_user_model()(
             username=username,
             email=email,
             phone=(data.get("phone") or "").strip(),
             language=_current_language(),
+            timezone=timezone,
         )
         try:
             # user передаём, чтобы пароль не был похож на логин или почту
@@ -498,7 +520,7 @@ class LogoutView(View):
 
 class MeView(LoginRequiredJsonMixin, View):
     """Текущий пользователь — app.js по нему решает, показывать ли экран входа.
-    PUT — редактирование профиля (логин, почта, телефон, имя, фамилия)."""
+    PUT — редактирование профиля (логин, почта, телефон, имя, фамилия, часовой пояс)."""
 
     def get(self, request: HttpRequest):
         return _set_language_cookie(
@@ -523,6 +545,14 @@ class MeView(LoginRequiredJsonMixin, View):
         user.phone = (data.get("phone") or "").strip()
         user.first_name = (data.get("first_name") or "").strip()
         user.last_name = (data.get("last_name") or "").strip()
+        if "timezone" in data:
+            try:
+                timezone = _clean_timezone(data.get("timezone"))
+            except ValueError:
+                timezone = None
+            if not timezone:
+                return bad_request(_("Неизвестный часовой пояс."))
+            user.timezone = timezone
         try:
             # пароль не редактируется здесь, а у пользователей из createsuperuser/тестов он может быть пустым
             user.full_clean(exclude=["password"])
@@ -530,6 +560,30 @@ class MeView(LoginRequiredJsonMixin, View):
             return bad_request("; ".join(error.messages))
         user.save()
         return JsonResponse(user_to_json(user))
+
+
+class TimezoneView(LoginRequiredJsonMixin, View):
+    """POST {"timezone": "Europe/Moscow"} — тихая автосинхронизация зоны браузера.
+    Нужна после входа/регистрации, чтобы напоминания приходили в локальные 08:00 и 20:00."""
+
+    def post(self, request: HttpRequest):
+        try:
+            data = _body(request)
+        except ValueError:
+            return bad_request(_("Некорректный JSON."))
+        try:
+            timezone = _clean_timezone(data.get("timezone"))
+        except ValueError:
+            timezone = None
+        if not timezone:
+            return bad_request(_("Неизвестный часовой пояс."))
+        try:
+            validate_timezone(timezone)
+        except ValidationError as error:
+            return bad_request("; ".join(error.messages))
+        request.user.timezone = timezone
+        request.user.save(update_fields=["timezone"])
+        return JsonResponse({"timezone": timezone})
 
 
 class PasswordView(LoginRequiredJsonMixin, View):
@@ -756,7 +810,78 @@ def _public_passport_records(pet: Pet):
     }
 
 
-class PetPassportView(View):
+def _client_ip(request: HttpRequest) -> str:
+    """IP клиента за nginx (X-Real-IP), иначе адрес TCP-соединения."""
+    real_ip = (request.headers.get("X-Real-IP") or "").strip()
+    if real_ip:
+        return real_ip
+    return (request.META.get("REMOTE_ADDR") or "unknown").strip()
+
+
+def _check_rate_limit(key: str, limit: int, window: int) -> int | None:
+    """Фиксированное окно в общем кэше. Возвращает Retry-After, если лимит исчерпан."""
+    now = time.time()
+    fresh = {"count": 1, "expires": now + window}
+    if cache.add(key, fresh, timeout=window):
+        state = fresh
+    else:
+        state = cache.get(key)
+        if not state or state.get("expires", 0) <= now:
+            state = fresh
+            cache.set(key, state, timeout=window)
+        else:
+            state["count"] += 1
+            remaining = max(1, math.ceil(state["expires"] - now))
+            cache.set(key, state, timeout=remaining)
+    if state["count"] > limit:
+        return max(1, math.ceil(state["expires"] - now))
+    return None
+
+
+def _passport_rate_limited(request: HttpRequest, token) -> HttpResponse | None:
+    """Лимит на IP (защита от перебора) и на токен (защита ссылки от перегрузки)."""
+    window = settings.PASSPORT_RATE_WINDOW
+    retry_after = _check_rate_limit(
+        f"passport:ip:{_client_ip(request)}",
+        settings.PASSPORT_RATE_LIMIT_IP,
+        window,
+    )
+    if retry_after is None and token is not None:
+        retry_after = _check_rate_limit(
+            f"passport:token:{token}",
+            settings.PASSPORT_RATE_LIMIT_TOKEN,
+            window,
+        )
+    if retry_after is None:
+        return None
+    response = JsonResponse(
+        {"detail": _("Слишком много запросов. Попробуйте позже.")}, status=429
+    )
+    response["Retry-After"] = str(retry_after)
+    return response
+
+
+def _apply_public_passport_headers(response: HttpResponse) -> HttpResponse:
+    """Заголовки публичного паспорта: не индексировать, не кэшировать, не сниффить."""
+    response["X-Robots-Tag"] = "noindex, nofollow"
+    response["Cache-Control"] = "no-store"
+    response["X-Content-Type-Options"] = "nosniff"
+    response["Referrer-Policy"] = "no-referrer"
+    return response
+
+
+class PublicPassportMixin:
+    """Общий вход публичных вьюх паспорта: лимит запросов + защитные заголовки."""
+
+    def dispatch(self, request: HttpRequest, *args, **kwargs):
+        limited = _passport_rate_limited(request, kwargs.get("token"))
+        if limited is not None:
+            return _apply_public_passport_headers(limited)
+        response = super().dispatch(request, *args, **kwargs)
+        return _apply_public_passport_headers(response)
+
+
+class PetPassportView(PublicPassportMixin, View):
     """Публичный медпаспорт питомца по токену."""
 
     def get(self, request: HttpRequest, token):
@@ -765,7 +890,7 @@ class PetPassportView(View):
         )
         medcard = MedCard.objects.filter(pet=pet).first()
         public_url = _passport_url(request, pet)
-        response = render(
+        return render(
             request,
             "main_api/passport.html",
             {
@@ -778,22 +903,51 @@ class PetPassportView(View):
                 **_public_passport_records(pet),
             },
         )
-        response["X-Robots-Tag"] = "noindex, nofollow"
-        response["Cache-Control"] = "no-store"
-        return response
 
 
-class PetPassportQrView(View):
+class PetPassportQrView(PublicPassportMixin, View):
     """SVG с QR-кодом публичного паспорта."""
 
     def get(self, request: HttpRequest, token):
         pet = get_object_or_404(Pet, public_token=token)
-        response = HttpResponse(
+        return HttpResponse(
             _passport_qr_svg(_passport_url(request, pet), scale=6),
             content_type="image/svg+xml",
         )
-        response["X-Robots-Tag"] = "noindex, nofollow"
+
+
+class PetPassportPdfView(PublicPassportMixin, View):
+    """PDF-версия публичного паспорта — те же безопасные данные, что в HTML."""
+
+    def get(self, request: HttpRequest, token):
+        pet = get_object_or_404(
+            Pet.objects.select_related("owner"), public_token=token
+        )
+        medcard = MedCard.objects.filter(pet=pet).first()
+        records = _public_passport_records(pet)
+        pdf = build_passport_pdf(
+            pet=pet,
+            owner_name=pet.owner.get_full_name().strip(),
+            medcard=medcard,
+            visits=records["visits"],
+            medications=records["medications"],
+            prevention=records["prevention"],
+            public_url=_passport_url(request, pet),
+            species_label=_(pet.species),
+        )
+        response = HttpResponse(pdf, content_type="application/pdf")
+        response["Content-Disposition"] = 'attachment; filename="pet-passport.pdf"'
         return response
+
+
+class PetPassportRotateView(LoginRequiredJsonMixin, View):
+    """POST — перевыпускает токен публичного паспорта: старая ссылка/QR/PDF гаснут."""
+
+    def post(self, request: HttpRequest, pet_id: int):
+        pet = _pet(request, pet_id)
+        pet.public_token = uuid.uuid4()
+        pet.save(update_fields=["public_token", "updated_at"])
+        return JsonResponse(pet_to_json(pet))
 
 
 # ---------- Замеры веса (RESOURCES.weights.path === "/weight/<pet_id>") ----------

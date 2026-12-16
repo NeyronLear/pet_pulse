@@ -505,11 +505,11 @@ $RECYCLE.BIN/
 .vscode
 .opencode
 docs
-nginx/local.conf
 
 deploy*
 migrations*
 !/scripts/
+!compose.local.yaml
 
 # английский каталог перевода компилируется в .mo и коммитится (в образе нет gettext)
 !main_app/locale/**/*.mo
@@ -518,3 +518,6 @@ migrations*
 # и на существующей БД новая миграция (User.language) должна примениться
 !main_app/main_api/migrations/
 !main_app/main_api/migrations/*.py
+
+# FileBasedCache лимитов публичного паспорта
+main_app/cache/

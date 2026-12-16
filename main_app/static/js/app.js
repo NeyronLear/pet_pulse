@@ -42,6 +42,14 @@ function html(strings, ...values) {
 }
 
 const pad = (number) => String(number).padStart(2, "0");
+// Браузер знает IANA-зону пользователя; на сервере она нужна для локальных 08:00/20:00.
+const detectTimezone = () => {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || "";
+  } catch {
+    return "";
+  }
+};
 const toDateKey = (date) =>
   `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 const todayKey = () => toDateKey(new Date());
@@ -311,6 +319,12 @@ const api = {
   async removePhoto(petId) {
     return RESOURCES.pets.fromServer(await request("DELETE", `/pet_photo/${petId}`));
   },
+  // Перевыпуск токена публичного паспорта: старая ссылка/QR/PDF сразу гаснут.
+  async rotatePassport(petId) {
+    return RESOURCES.pets.fromServer(
+      await request("POST", `/pet_passport/${petId}/rotate`),
+    );
+  },
   // id удаляемой записи уходит в query-параметре: DELETE /user/history/<pet_id>?id=<id>
   async remove(bucket, item) {
     const path = RESOURCES[bucket].path(item.pet);
@@ -328,6 +342,7 @@ const auth = {
   register: (body) => request("POST", "/auth/register", body),
   logout: () => request("POST", "/auth/logout"),
   setLanguage: (language) => request("POST", "/auth/language", { language }),
+  setTimezone: (timezone) => request("POST", "/auth/timezone", { timezone }),
 };
 
 // Подписка браузера на push хранится на сервере — по ней main_api/push.py шлёт напоминания.
@@ -933,12 +948,26 @@ function medCard(pet) {
             />
             <div>
               <p class="muted">${t("Ссылка для ветеринара или того, кто найдёт питомца. Открывается без входа.")}</p>
-              <a
-                class="button light full"
-                href="${API_ROOT}/p/${pet.public_token}"
-                target="_blank"
-                rel="noopener"
-              >${t("Открыть паспорт")}</a>
+              <div class="passport-actions">
+                <a
+                  class="button light full"
+                  href="${API_ROOT}/p/${pet.public_token}"
+                  target="_blank"
+                  rel="noopener"
+                >${t("Открыть паспорт")}</a>
+                <a
+                  class="button light full"
+                  href="${API_ROOT}/p/${pet.public_token}/passport.pdf"
+                  target="_blank"
+                  rel="noopener"
+                >${t("Скачать PDF")}</a>
+                <button
+                  class="button light full"
+                  type="button"
+                  data-action="rotate-passport"
+                  data-pet="${pet.id}"
+                >${t("Перевыпустить ссылку")}</button>
+              </div>
             </div>
           </div>
         </div>`}
@@ -1067,6 +1096,8 @@ function profileView() {
           <dd>${user.email}</dd>
           <dt>${t("Телефон")}</dt>
           <dd>${user.phone || t("Не указан")}</dd>
+          <dt>${t("Часовой пояс")}</dt>
+          <dd>${user.timezone || "UTC"}</dd>
           <dt>${t("С нами с")}</dt>
           <dd>${new Date(`${user.date_joined}T12:00:00`).toLocaleDateString(PETPULSE_LOCALE, { day: "numeric", month: "long", year: "numeric" })}</dd>
         </dl>
@@ -1574,7 +1605,13 @@ const EDITORS = {
   profile: {
     noPet: true,
     find: () => ui.user,
-    save: async (values) => showAccount(await auth.updateMe(values)),
+    save: async (values) =>
+      showAccount(
+        await auth.updateMe({
+          ...values,
+          timezone: (values.timezone || "").trim(),
+        }),
+      ),
     title: () => t("Редактирование профиля"),
     fields: (user) => [
       inputField("username", t("Логин"), { value: user.username, required: true, maxlength: 150 }),
@@ -1582,7 +1619,23 @@ const EDITORS = {
       inputField("phone", t("Телефон"), { type: "tel", value: user.phone, maxlength: 20 }),
       inputField("first_name", t("Имя"), { value: user.first_name, maxlength: 150 }),
       inputField("last_name", t("Фамилия"), { value: user.last_name, maxlength: 150 }),
+      inputField("timezone", t("Часовой пояс"), {
+        value: user.timezone || "UTC",
+        required: true,
+        maxlength: 64,
+        attrs: html`placeholder="Europe/Moscow"`,
+      }),
     ],
+    check: ({ timezone }) => {
+      const value = (timezone || "").trim();
+      if (!value) return t("Укажите часовой пояс, например Europe/Moscow.");
+      try {
+        new Intl.DateTimeFormat("en-US", { timeZone: value });
+        return "";
+      } catch {
+        return t("Неизвестный часовой пояс.");
+      }
+    },
   },
   password: {
     noPet: true,
@@ -1761,6 +1814,18 @@ const actions = {
   "filter-history": ({ filter }) => {
     ui.historyType = filter;
     render();
+  },
+  "rotate-passport": async ({ pet }) => {
+    if (
+      !confirm(
+        t("Перевыпустить ссылку? Старая ссылка, QR-код и PDF перестанут работать."),
+      )
+    )
+      return;
+    const saved = await api.rotatePassport(pet);
+    replaceItem("pets", saved);
+    render();
+    toast(t("Ссылка на паспорт обновлена."));
   },
   "toggle-done": async ({ id }, button) => {
     const item = findById(state.history, id);
@@ -2086,6 +2151,17 @@ async function startApp(user) {
     location.reload();
     return;
   }
+  // Часовой пояс браузера мог измениться (переезд/другое устройство):
+  // тихо досылаем его, чтобы push приходил в локальные 08:00 и 20:00.
+  const timezone = detectTimezone();
+  if (timezone && timezone !== user.timezone) {
+    try {
+      await auth.setTimezone(timezone);
+      user.timezone = timezone;
+    } catch (error) {
+      console.error(error);
+    }
+  }
   showAccount(user);
   hideAuth();
   try {
@@ -2153,6 +2229,7 @@ handleAuthForm($("#register-form"), {
       email: email.trim(),
       phone: phone.trim(),
       password,
+      timezone: detectTimezone(),
     }),
 });
 
