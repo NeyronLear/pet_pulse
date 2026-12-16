@@ -449,12 +449,39 @@ p {
 .weight-chart {
   display: block;
   width: 100%;
-  max-width: 560px;
+  max-width: 720px;
   height: auto;
   margin: 12px 0 6px;
   border: 1px solid var(--line);
   border-radius: 14px;
   background: var(--paper);
+  cursor: zoom-in; /* клик разворачивает график в большое окно */
+}
+
+/* Развёрнутый график (#chart-viewer в index.html): внутренний размер canvas
+   1100x460, поэтому линии и подписи крупнее и читаемее */
+#chart-viewer {
+  max-width: 1160px;
+  padding: 24px;
+}
+#big-weight-chart {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-top: 6px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--paper);
+}
+
+/* Подпись сразу под графиком в медкарте: без лишних отступов абзаца */
+.chart-caption {
+  margin: 0 0 4px;
+}
+
+/* Центрируем кнопки у медкарты, вместо прижатия к правому краю */
+.actions.center {
+  justify-content: center;
 }
 .tip {
   background: var(--yellow);
@@ -543,6 +570,55 @@ p {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+/* выбор питомца в истории: аватарка + имя */
+.pet-tabs .filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+/* лента истории питомца: вертикальная линия и точки у записей */
+.timeline {
+  position: relative;
+  padding-left: 22px;
+}
+.timeline::before {
+  content: "";
+  position: absolute;
+  left: 5px;
+  top: 6px;
+  bottom: 6px;
+  width: 2px;
+  background: var(--line);
+}
+.timeline-item {
+  position: relative;
+}
+.timeline-item::before {
+  content: "";
+  position: absolute;
+  left: -22px;
+  top: 24px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--green);
+  border: 2px solid white;
+  box-shadow: 0 0 0 2px var(--mint);
+}
+.timeline-item.medicine::before {
+  background: #d7a22f;
+  box-shadow: 0 0 0 2px var(--yellow);
+}
+.record-field {
+  margin: 6px 0;
+}
+.record-field b {
+  color: var(--ink);
+}
+.record-next {
+  color: var(--green) !important;
+  font-weight: bold;
+}
 .badge {
   border-radius: 999px;
   background: var(--mint);
@@ -566,6 +642,110 @@ p {
   min-height: 140px;
   display: grid;
   place-items: center;
+}
+/* медицинский дневник */
+.medical-section {
+  margin-top: 32px;
+}
+.medical-section .section-head {
+  align-items: flex-start;
+}
+.medical-section .section-head .day-label {
+  margin-top: 0;
+}
+.medical-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 15px;
+  margin-top: 18px;
+}
+.summary-card {
+  padding: 18px;
+}
+.summary-card .eyebrow {
+  display: block;
+  margin-bottom: 8px;
+}
+.summary-card strong {
+  display: block;
+  color: var(--deep);
+  font-size: 17px;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.summary-card small {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.medical-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 15px;
+}
+.medical-card {
+  margin-bottom: 0;
+}
+.medical-card .section-head {
+  margin-bottom: 10px;
+}
+.medical-card h3 {
+  margin: 0 0 8px;
+  font-size: 19px;
+  letter-spacing: -0.4px;
+  overflow-wrap: anywhere;
+}
+.medical-where {
+  color: var(--deep);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.passport-share {
+  border-top: 1px solid var(--line);
+  margin-top: 22px;
+  padding-top: 18px;
+}
+.passport-share-body {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr);
+  align-items: center;
+  gap: 16px;
+}
+.passport-share-body > div {
+  min-width: 0;
+}
+.passport-actions {
+  display: grid;
+  gap: 8px;
+}
+.passport-qr-thumb {
+  display: block;
+  width: 150px;
+  height: auto;
+  aspect-ratio: 1 / 1;
+  object-fit: contain;
+  image-rendering: crisp-edges;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: white;
+}
+.pet-actions {
+  display: grid;
+  gap: 8px;
+}
+@media (max-width: 900px) {
+  .medical-summary {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 560px) {
+  .passport-share-body {
+    grid-template-columns: 1fr;
+    align-items: start;
+  }
 }
 .actions {
   display: flex;
@@ -676,6 +856,81 @@ textarea {
 }
 #toast.show {
   opacity: 1;
+}
+
+/* ---------- Экскурсия по демо-данным ---------- */
+
+/* Карточка поверх страницы: подсказывает, что смотреть, и подсвечивает
+   раздел в навигации. Показывается один раз на аккаунт. Слева внизу —
+   чтобы не спорить с тамагочи, который гуляет справа. */
+.tour {
+  position: fixed;
+  left: calc(235px + 26px);
+  bottom: 26px;
+  z-index: 10000;
+  width: min(370px, calc(100vw - 235px - 52px));
+  padding: 22px 24px;
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  background: white;
+  box-shadow: 0 24px 60px rgb(35 88 70 / 22%);
+  animation: tour-in 240ms ease;
+}
+.tour[hidden] {
+  display: none;
+}
+@keyframes tour-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.tour-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+.tour-kicker {
+  font-size: 11px;
+  font-weight: bold;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.tour h2 {
+  margin: 10px 0 6px;
+  font-size: 20px;
+}
+.tour p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.tour-foot {
+  display: flex;
+  gap: 10px;
+  margin-top: 18px;
+}
+.tour-foot .button {
+  flex: 1;
+}
+nav a.tour-target {
+  background: var(--mint);
+  color: var(--deep);
+  box-shadow: inset 0 0 0 2px var(--green);
+}
+@media (max-width: 760px) {
+  .tour {
+    left: 16px;
+    right: 16px;
+    bottom: 16px;
+    width: auto;
+  }
 }
 :focus-visible {
   outline: 3px solid #1d6f55;
@@ -1041,5 +1296,254 @@ a.account-body {
 @media (max-width: 1100px) {
   .profile {
     grid-template-columns: 1fr;
+  }
+}
+
+/* переключатель языка RU/EN: в шапке и в окне входа */
+.lang-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--paper);
+}
+.lang-switch button {
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: bold;
+  letter-spacing: 0.04em;
+  padding: 6px 11px;
+  min-height: 30px;
+  box-shadow: none;
+}
+.lang-switch button:hover:not(:disabled) {
+  transform: none;
+  box-shadow: none;
+  color: var(--deep);
+}
+.lang-switch button.active {
+  background: white;
+  color: var(--green);
+  box-shadow: 0 1px 4px rgb(35 88 70 / 12%);
+}
+.auth-card .lang-switch {
+  display: flex;
+  width: fit-content;
+  margin: -10px auto 16px;
+}
+
+/* ---------- Публичный QR-паспорт питомца ---------- */
+.passport-body {
+  background: #eef5f0;
+}
+.passport {
+  max-width: 940px;
+  margin: 0 auto;
+  padding: 28px 20px 60px;
+}
+.passport-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  padding: 0 0 22px;
+  border: 0;
+  background: transparent;
+}
+.passport-card {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 28px;
+  padding: 32px;
+}
+.passport-hero {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 22px;
+  align-items: center;
+}
+.passport-photo,
+.passport-avatar {
+  width: 110px;
+  height: 110px;
+  border-radius: 32px;
+  object-fit: cover;
+  font-size: 44px;
+}
+.passport-avatar {
+  display: grid;
+  place-items: center;
+  background: var(--mint);
+  color: var(--green);
+}
+.passport-title h1 {
+  margin: 0 0 6px;
+}
+.passport-qr {
+  width: 150px;
+  text-align: center;
+}
+.passport-qr svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: white;
+}
+.passport-qr small {
+  display: block;
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.4;
+}
+.passport-hint {
+  margin: 24px 0 0;
+  padding: 14px 18px;
+  border-radius: 18px;
+  background: var(--mint);
+  color: var(--deep);
+  font-size: 12px;
+}
+.passport-section {
+  margin-top: 24px;
+  padding-top: 22px;
+  border-top: 1px solid var(--line);
+}
+.passport-section h2 {
+  font-size: 19px;
+}
+.passport-section-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.passport-facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.passport-facts div {
+  padding: 14px;
+  border-radius: 16px;
+  background: var(--paper);
+}
+.passport-facts span {
+  display: block;
+  color: var(--muted);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.passport-facts strong {
+  display: block;
+  margin-top: 5px;
+  font-size: 13px;
+  font-weight: normal;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.passport-entry {
+  margin-top: 10px;
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: white;
+}
+.passport-entry-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+}
+.passport-entry-top strong {
+  overflow-wrap: anywhere;
+}
+.passport-entry p {
+  font-size: 13px;
+}
+.passport-entry .muted {
+  font-size: 12px;
+}
+.passport-phone {
+  color: var(--green);
+  font-weight: bold;
+}
+.passport-footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 26px;
+  padding: 18px 0 0;
+  border-top: 1px solid var(--line);
+  background: transparent;
+  color: var(--muted);
+  font-size: 10px;
+}
+.passport-footer .muted {
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 700px) {
+  .passport {
+    padding: 18px 14px 40px;
+  }
+  .passport-card {
+    padding: 22px 18px;
+    border-radius: 22px;
+  }
+  .passport-hero {
+    grid-template-columns: auto 1fr;
+  }
+  .passport-qr {
+    grid-column: 1 / -1;
+    width: 140px;
+    margin: 0 auto;
+  }
+  .passport-facts {
+    grid-template-columns: 1fr;
+  }
+  .passport-entry-top {
+    flex-direction: column;
+    gap: 2px;
+  }
+  .passport-footer {
+    flex-direction: column;
+  }
+  .passport-footer .muted {
+    text-align: left;
+  }
+}
+@media print {
+  .passport-body {
+    background: white;
+  }
+  .passport {
+    max-width: none;
+    padding: 0;
+  }
+  .passport-card {
+    border: 0;
+    border-radius: 0;
+    padding: 0;
+  }
+  .passport-top .button {
+    display: none;
+  }
+  .passport-entry,
+  .passport-facts div {
+    break-inside: avoid;
+  }
+  a {
+    text-decoration: none;
   }
 }

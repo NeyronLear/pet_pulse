@@ -2,7 +2,16 @@
 
 from django.contrib import admin
 
-from .models import User, Pet, MedCard, Food, History, PushSubscription, Tamagochi
+from .models import (
+    Food,
+    History,
+    MedCard,
+    Pet,
+    PushSubscription,
+    ReminderDispatch,
+    Tamagochi,
+    User,
+)
 
 
 class AdminUser(admin.ModelAdmin):
@@ -36,6 +45,7 @@ class AdminPet(admin.ModelAdmin):
         "species",
         "breed",
         "birth_date",
+        "public_token",
         "created_at",
         "updated_at",
     ]
@@ -48,6 +58,7 @@ class AdminPet(admin.ModelAdmin):
         "created_at",
         "updated_at",
     ]
+    readonly_fields = ["public_token"]
 
     class Meta:
         model = Pet
@@ -100,13 +111,16 @@ class AdminHistory(admin.ModelAdmin):
         "title",
         "date",
         "time",
+        "clinic",
+        "doctor",
+        "dosage",
         "note",
         "vet_conclusion",
         "next_date",
         "done",
         "created_at",
     ]
-    search_fields = ["pet", "type", "title", "note", "created_at"]
+    search_fields = ["pet", "type", "title", "clinic", "doctor", "note", "created_at"]
     list_filter = ["pet", "type", "created_at", "date", "next_date", "done"]
 
     class Meta:
@@ -135,7 +149,19 @@ class AdminTamagochi(admin.ModelAdmin):
         model = Tamagochi
 
 
+class AdminReminderDispatch(admin.ModelAdmin):
+    """Отметки об отправленных push-сводках для админки"""
+
+    list_display = ["user", "date", "slot", "sent_at"]
+    search_fields = ["user__username"]
+    list_filter = ["slot", "date", "sent_at"]
+
+    class Meta:
+        model = ReminderDispatch
+
+
 admin.site.register(Tamagochi, AdminTamagochi)
+admin.site.register(ReminderDispatch, AdminReminderDispatch)
 admin.site.register(User, AdminUser)
 admin.site.register(Pet, AdminPet)
 admin.site.register(MedCard, AdminMedcard)

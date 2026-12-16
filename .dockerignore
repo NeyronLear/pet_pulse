@@ -9,3 +9,4 @@ db.sqlite3
 policy.yml
 Dockerfile
 README.md
+main_app/cache

@@ -1,0 +1,23 @@
+# Локальный запуск по HTTP, без сертификатов Let's Encrypt:
+#   docker compose -f docker-compose.yml -f compose.local.yaml up --build
+services:
+  server:
+    build: .
+    image: ${IMAGE_NAME:-pet_pulse_1337:local}
+
+  db:
+    # Публикуем PostgreSQL на localhost, чтобы runserver вне Docker мог подключиться
+    ports:
+      - "127.0.0.1:5432:5432"
+
+  nginx:
+    # Только HTTP-порт, без 443 и без /etc/letsencrypt
+    ports: !override
+      - "80:80"
+    environment:
+      DOMAIN: localhost
+    # Подменяем продовый шаблон на HTTP-конфиг; монтирование /etc/letsencrypt убираем
+    volumes: !override
+      - ./nginx/local.conf:/etc/nginx/templates/default.conf.template:ro
+      - static:/var/www/static:ro
+      - media:/var/www/media:ro

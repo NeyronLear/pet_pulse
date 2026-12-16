@@ -7,17 +7,36 @@ Accept: application/json, id записи в теле PUT и в ?id= у DELETE.
 
 import io
 import json
-from datetime import date
+import uuid
+from datetime import date, datetime, time as dt_time, timedelta, timezone as dt_timezone
+from types import SimpleNamespace
+from zoneinfo import ZoneInfo
 
 import pytest
+from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.core.exceptions import ValidationError
+from django.utils import translation
+from django.core.management import call_command
+from django.core.management.base import CommandError
 from django.db import IntegrityError, transaction
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client
 from django.urls import reverse
 from PIL import Image
 
-from main_api.models import Food, History, MedCard, Pet, Tamagochi, WeightEntry
+from main_api.management.commands import send_reminders as reminders
+from main_api.models import (
+    Food,
+    History,
+    MedCard,
+    Pet,
+    ReminderDispatch,
+    Tamagochi,
+    WeightEntry,
+    validate_timezone,
+)
+from main_api.demo import seed_demo
 
 pytestmark = pytest.mark.django_db
 
@@ -172,6 +191,19 @@ def test_routes_are_mounted_under_user_prefix(pet):
     assert food_url(pet.id) == f"/user/food/{pet.id}"
     assert card_url(pet.id) == f"/user/med_card/{pet.id}"
     assert weight_url(pet.id) == f"/user/weight/{pet.id}"
+    assert reverse("pet_passport", args=[pet.public_token]) == (
+        f"/user/p/{pet.public_token}"
+    )
+    assert reverse("pet_passport_qr", args=[pet.public_token]) == (
+        f"/user/p/{pet.public_token}/qr.svg"
+    )
+    assert reverse("pet_passport_pdf", args=[pet.public_token]) == (
+        f"/user/p/{pet.public_token}/passport.pdf"
+    )
+    assert reverse("pet_passport_rotate", args=[pet.id]) == (
+        f"/user/pet_passport/{pet.id}/rotate"
+    )
+    assert reverse("timezone") == "/user/auth/timezone"
 
 
 def test_healthcheck(client):
@@ -201,6 +233,7 @@ class TestMain:
             "breed": "Британский",
             "birth_date": "2022-04-12",
             "photo": None,
+            "public_token": str(pet.public_token),
         }
 
     def test_empty_list(self, api):
@@ -269,6 +302,18 @@ class TestMain:
         assert pet.name == "Барсик"
 
 
+def test_public_tokens_are_unique_and_stable(owner):
+    first = Pet.objects.create(owner=owner, name="Первый")
+    second = Pet.objects.create(owner=owner, name="Второй")
+    token = first.public_token
+
+    assert token and second.public_token and token != second.public_token
+    first.name = "Новое имя"
+    first.save()
+    first.refresh_from_db()
+    assert first.public_token == token
+
+
 # ---------- История и напоминания ----------
 
 
@@ -292,6 +337,9 @@ class TestHistory:
             "title": "Плановая вакцинация",
             "date": "2026-10-17",
             "time": None,
+            "clinic": "",
+            "doctor": "",
+            "dosage": "",
             "note": "",
             "vet_conclusion": "Здоров",
             "next_date": "2027-10-17",
@@ -326,6 +374,82 @@ class TestHistory:
         )
         assert response.status_code == 201
         assert response.json()["type"] == "Другое" and response.json()["done"] is False
+
+    def test_create_structured_medical_fields(self, api, pet):
+        response = api.post(
+            history_url(pet.id),
+            history_body(
+                pet,
+                type="Визит к ветеринару",
+                title="Осмотр",
+                clinic="Ветклиника «Зелёный кот»",
+                doctor="Анна Смирнова",
+                dosage="",
+                note="Чешется ухо",
+                vet_conclusion="Взяли соскоб, назначили капли",
+            ),
+        )
+        assert response.status_code == 201
+        data = response.json()
+        assert data["clinic"] == "Ветклиника «Зелёный кот»"
+        assert data["doctor"] == "Анна Смирнова"
+        assert data["note"] == "Чешется ухо"
+        assert data["vet_conclusion"] == "Взяли соскоб, назначили капли"
+
+    def test_create_strips_structured_medical_fields(self, api, pet):
+        response = api.post(
+            history_url(pet.id),
+            history_body(
+                pet,
+                type="Визит к ветеринару",
+                title="Осмотр",
+                clinic="  Ветклиника  ",
+                doctor="  Анна Смирнова  ",
+                dosage="  2 капли  ",
+            ),
+        )
+
+        assert response.status_code == 201
+        data = response.json()
+        assert data["clinic"] == "Ветклиника"
+        assert data["doctor"] == "Анна Смирнова"
+        assert data["dosage"] == "2 капли"
+
+    @pytest.mark.parametrize(
+        "field,length",
+        [("clinic", 201), ("doctor", 151), ("dosage", 201)],
+    )
+    def test_create_rejects_too_long_structured_fields(self, api, pet, field, length):
+        response = api.post(
+            history_url(pet.id),
+            history_body(pet, **{field: "x" * length}),
+        )
+
+        assert response.status_code == 400
+        assert History.objects.count() == 0
+
+    def test_update_structured_medical_fields(self, api, pet, record):
+        response = api.put(
+            history_url(pet.id),
+            {
+                "id": record.id,
+                "type": "Препарат",
+                "title": "Капли",
+                "date": "2026-10-17",
+                "clinic": "",
+                "doctor": "",
+                "dosage": "2 капли 2 раза в день",
+                "note": "Отит",
+                "vet_conclusion": "Стало лучше",
+                "done": True,
+            },
+        )
+        assert response.status_code == 200
+        record.refresh_from_db()
+        assert record.type == "Препарат"
+        assert record.dosage == "2 капли 2 раза в день"
+        assert record.note == "Отит"
+        assert record.vet_conclusion == "Стало лучше"
 
     def test_create_health_record_done(self, api, pet):
         assert (
@@ -467,6 +591,440 @@ class TestHistory:
 
     def test_delete_with_garbage_id_is_not_500(self, api, pet):
         assert api.delete(f"{history_url(pet.id)}?id=abc").status_code in (400, 404)
+
+
+# ---------- Публичный QR-паспорт ----------
+
+PUBLIC_PASSPORT_HEADERS = {
+    "X-Robots-Tag": "noindex, nofollow",
+    "Cache-Control": "no-store",
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+}
+
+
+def assert_public_passport_headers(response):
+    for header, value in PUBLIC_PASSPORT_HEADERS.items():
+        assert response[header] == value, f"заголовок {header}"
+
+
+class TestPetPassport:
+    @pytest.fixture
+    def medical_history(self, pet):
+        visit = History.objects.create(
+            pet=pet,
+            type="Визит к ветеринару",
+            title="Осмотр уха",
+            date=date(2026, 11, 5),
+            clinic="Ветклиника «Зелёный кот»",
+            doctor="Анна Смирнова",
+            note="Питомец чешет правое ухо.",
+            vet_conclusion="Взяли соскоб, назначили капли.",
+            next_date=date(2026, 12, 5),
+            done=True,
+        )
+        medicine = History.objects.create(
+            pet=pet,
+            type="Препарат",
+            title="Капли для ушей",
+            date=date(2026, 11, 5),
+            dosage="2 капли 2 раза в день",
+            note="Отит наружного уха.",
+            vet_conclusion="Стало заметно лучше.",
+            done=True,
+        )
+        hidden = History.objects.create(
+            pet=pet,
+            type="Визит к ветеринару",
+            title="Скрытое напоминание",
+            date=date(2027, 1, 1),
+            done=False,
+        )
+        return visit, medicine, hidden
+
+    def test_public_page_shows_safe_medical_data(
+        self, client, pet, card, medical_history
+    ):
+        owner = pet.owner
+        owner.first_name = "Иван"
+        owner.last_name = "Петров"
+        owner.phone = "+7 999 123-45-67"
+        owner.save()
+        card.chronic_conditions = "Хронический гастрит"
+        card.notes = "Личная заметка владельца"
+        card.save()
+
+        url = reverse("pet_passport", args=[pet.public_token])
+        response = client.get(url)
+
+        assert response.status_code == 200
+        html = response.content.decode()
+        assert "Барсик" in html
+        assert "Ветклиника «Зелёный кот»" in html
+        assert "Анна Смирнова" in html
+        assert "Питомец чешет правое ухо." in html
+        assert "Взяли соскоб, назначили капли." in html
+        assert "Капли для ушей" in html
+        assert "2 капли 2 раза в день" in html
+        assert "Курица" in html
+        assert "Хронический гастрит" in html
+        assert "Личная заметка владельца" not in html
+        assert "Иван Петров" in html
+        assert "+7 999 123-45-67" in html
+        assert "Скрытое напоминание" not in html
+        assert "owner@example.com" not in html
+        assert "<svg" in html
+        assert "noindex" in html
+        assert_public_passport_headers(response)
+
+    def test_public_page_without_medcard(self, client, pet):
+        response = client.get(reverse("pet_passport", args=[pet.public_token]))
+        html = response.content.decode()
+        assert response.status_code == 200
+        assert "не указаны" in html
+        assert "Телефон не указан." in html
+        assert "Пока нет записей о визитах." in html
+        assert "Пока нет записей о препаратах." in html
+        assert "Пока нет записей о вакцинациях и обработках." in html
+
+    def test_unknown_token_is_404(self, client):
+        url = reverse("pet_passport", args=[uuid.uuid4()])
+        assert client.get(url).status_code == 404
+
+    def test_qr_endpoint_returns_svg(self, client, pet):
+        response = client.get(reverse("pet_passport_qr", args=[pet.public_token]))
+        assert response.status_code == 200
+        assert response["Content-Type"].startswith("image/svg+xml")
+        assert b"<svg" in response.content
+        assert b"viewBox=" in response.content
+        assert b"shape-rendering=\"crispEdges\"" in response.content
+        assert_public_passport_headers(response)
+
+    def test_qr_unknown_token_is_404(self, client):
+        url = reverse("pet_passport_qr", args=[uuid.uuid4()])
+        assert client.get(url).status_code == 404
+
+    def test_pdf_endpoint_returns_pdf(self, client, pet, card, medical_history):
+        response = client.get(reverse("pet_passport_pdf", args=[pet.public_token]))
+
+        assert response.status_code == 200
+        assert response["Content-Type"] == "application/pdf"
+        assert (
+            response["Content-Disposition"]
+            == 'attachment; filename="pet-passport.pdf"'
+        )
+        assert_public_passport_headers(response)
+        assert response.content.startswith(b"%PDF")
+        assert response.content.rstrip().endswith(b"%%EOF")
+
+    def test_pdf_without_medcard_is_valid(self, client, pet):
+        response = client.get(reverse("pet_passport_pdf", args=[pet.public_token]))
+        assert response.status_code == 200
+        assert response.content.startswith(b"%PDF")
+
+    def test_pdf_unknown_token_is_404(self, client):
+        url = reverse("pet_passport_pdf", args=[uuid.uuid4()])
+        assert client.get(url).status_code == 404
+
+    def test_pdf_uses_same_safe_data_as_html(
+        self, client, pet, card, medical_history, monkeypatch
+    ):
+        owner = pet.owner
+        owner.first_name = "Иван"
+        owner.last_name = "Петров"
+        owner.phone = "+7 999 123-45-67"
+        owner.save()
+        card.chronic_conditions = "Хронический гастрит"
+        card.notes = "Личная заметка владельца"
+        card.save()
+        captured = {}
+
+        def fake_build(**kwargs):
+            captured.update(kwargs)
+            return b"%PDF-fake"
+
+        monkeypatch.setattr("main_api.views.build_passport_pdf", fake_build)
+        response = client.get(reverse("pet_passport_pdf", args=[pet.public_token]))
+
+        assert response.status_code == 200
+        assert response.content == b"%PDF-fake"
+        assert captured["owner_name"] == "Иван Петров"
+        assert captured["species_label"] == "Кот"
+        assert str(captured["medcard"].weight) == "4.80"
+        assert captured["medcard"].allergies == "Курица"
+        assert [visit.title for visit in captured["visits"]] == ["Осмотр уха"]
+        assert [item.title for item in captured["medications"]] == ["Капли для ушей"]
+        assert list(captured["prevention"]) == []
+        assert all(
+            record.done
+            for record in (
+                list(captured["visits"])
+                + list(captured["medications"])
+                + list(captured["prevention"])
+            )
+        )
+        assert captured["public_url"] == (
+            f"http://testserver/user/p/{pet.public_token}"
+        )
+
+    def test_english_pdf_passes_english_labels(
+        self, pet, medical_history, monkeypatch
+    ):
+        captured = {}
+
+        def fake_build(**kwargs):
+            captured.update(kwargs)
+            return b"%PDF-fake"
+
+        monkeypatch.setattr("main_api.views.build_passport_pdf", fake_build)
+        response = Client(HTTP_ACCEPT_LANGUAGE="en").get(
+            reverse("pet_passport_pdf", args=[pet.public_token])
+        )
+
+        assert response.status_code == 200
+        assert captured["species_label"] == "Cat"
+
+    def test_english_passport(self, client, pet, medical_history):
+        response = Client(HTTP_ACCEPT_LANGUAGE="en").get(
+            reverse("pet_passport", args=[pet.public_token])
+        )
+        html = response.content.decode()
+        assert "Pet passport" in html
+        assert "Owner contact" in html
+        assert "Vet visits" in html
+        assert "Medications" in html
+        assert "Vaccinations and parasite treatments" in html
+        assert "Cat" in html
+
+    def test_public_page_shows_prevention(self, client, pet):
+        History.objects.create(
+            pet=pet,
+            type="Вакцинация",
+            title="Прививка от бешенства",
+            date=date(2026, 4, 1),
+            note="Плановая вакцинация.",
+            vet_conclusion="Перенесла хорошо.",
+            next_date=date(2027, 4, 1),
+            done=True,
+        )
+        History.objects.create(
+            pet=pet,
+            type="Обработка",
+            title="Обработка от клещей",
+            date=date(2026, 5, 1),
+            done=True,
+        )
+
+        response = client.get(reverse("pet_passport", args=[pet.public_token]))
+        html = response.content.decode()
+
+        assert "Вакцинации и обработки" in html
+        assert "Прививка от бешенства" in html
+        assert "Плановая вакцинация." in html
+        assert "Перенесла хорошо." in html
+        assert "01.04.2027" in html
+        assert "Обработка от клещей" in html
+
+    def test_public_page_limits_records_and_keeps_newest(self, client, pet):
+        for index in range(8):
+            History.objects.create(
+                pet=pet,
+                type="Визит к ветеринару",
+                title=f"Визит {index + 1}",
+                date=date(2026, 1, 1) + timedelta(days=index),
+                done=True,
+            )
+        for index in range(12):
+            History.objects.create(
+                pet=pet,
+                type="Препарат",
+                title=f"Препарат {index + 1}",
+                date=date(2026, 2, 1) + timedelta(days=index),
+                done=True,
+            )
+        for index in range(8):
+            History.objects.create(
+                pet=pet,
+                type="Вакцинация",
+                title=f"Прививка {index + 1}",
+                date=date(2026, 3, 1) + timedelta(days=index),
+                done=True,
+            )
+
+        response = client.get(reverse("pet_passport", args=[pet.public_token]))
+        html = response.content.decode()
+
+        assert (
+            "<strong>Визит 8</strong>" in html
+            and html.index("<strong>Визит 8</strong>")
+            < html.index("<strong>Визит 7</strong>")
+        )
+        assert "<strong>Визит 3</strong>" in html
+        assert "<strong>Визит 2</strong>" not in html
+        assert "<strong>Визит 1</strong>" not in html
+        assert "<strong>Препарат 12</strong>" in html
+        assert "<strong>Препарат 3</strong>" in html
+        assert "<strong>Препарат 2</strong>" not in html
+        assert "<strong>Препарат 1</strong>" not in html
+        assert "<strong>Прививка 8</strong>" in html
+        assert "<strong>Прививка 3</strong>" in html
+        assert "<strong>Прививка 2</strong>" not in html
+        assert "<strong>Прививка 1</strong>" not in html
+
+    def test_public_page_escapes_medical_text(self, client, pet):
+        History.objects.create(
+            pet=pet,
+            type="Визит к ветеринару",
+            title="<script>alert(1)</script>",
+            date=date(2026, 7, 1),
+            note="<b>важное</b>",
+            done=True,
+        )
+
+        response = client.get(reverse("pet_passport", args=[pet.public_token]))
+        html = response.content.decode()
+
+        assert "<script>alert(1)</script>" not in html
+        assert "&lt;script&gt;alert(1)&lt;/script&gt;" in html
+        assert "<b>важное</b>" not in html
+        assert "&lt;b&gt;важное&lt;/b&gt;" in html
+
+    def test_malformed_token_is_404(self, client):
+        assert client.get("/user/p/not-a-uuid").status_code == 404
+
+
+def passport_pdf_url(token):
+    return reverse("pet_passport_pdf", args=[token])
+
+
+def passport_rotate_url(pet_id):
+    return reverse("pet_passport_rotate", args=[pet_id])
+
+
+class TestPetPassportSecurity:
+    def test_rotate_requires_login(self, anon, pet):
+        response = anon.post(passport_rotate_url(pet.id))
+        assert response.status_code == 401
+
+    def test_rotate_requires_csrf(self, owner, pet):
+        client = Client(enforce_csrf_checks=True)
+        client.force_login(owner)
+        response = ApiClient(client).post(passport_rotate_url(pet.id))
+        assert response.status_code == 403
+        pet.refresh_from_db()
+        assert pet.public_token
+
+    def test_rotate_foreign_or_unknown_pet_is_404(self, api, pet, stranger, other_pet):
+        assert api.post(passport_rotate_url(9999)).status_code == 404
+        stranger_api = logged_in(stranger)
+        assert stranger_api.post(passport_rotate_url(pet.id)).status_code == 404
+
+    def test_rotate_only_allows_post(self, api, pet):
+        assert api.get(passport_rotate_url(pet.id)).status_code == 405
+
+    def test_rotate_invalidates_old_links_and_keeps_new_working(self, api, pet):
+        old_token = str(pet.public_token)
+        anonymous = Client()
+        for url in (
+            reverse("pet_passport", args=[old_token]),
+            reverse("pet_passport_qr", args=[old_token]),
+            passport_pdf_url(old_token),
+        ):
+            assert anonymous.get(url).status_code == 200
+
+        response = api.post(passport_rotate_url(pet.id))
+
+        assert response.status_code == 200
+        data = response.json()
+        pet.refresh_from_db()
+        new_token = str(pet.public_token)
+        assert new_token != old_token
+        assert data["public_token"] == new_token
+        assert data["name"] == pet.name
+
+        for url in (
+            reverse("pet_passport", args=[old_token]),
+            reverse("pet_passport_qr", args=[old_token]),
+            passport_pdf_url(old_token),
+        ):
+            assert anonymous.get(url).status_code == 404
+        for url in (
+            reverse("pet_passport", args=[new_token]),
+            reverse("pet_passport_qr", args=[new_token]),
+            passport_pdf_url(new_token),
+        ):
+            response = anonymous.get(url)
+            assert response.status_code == 200
+            assert_public_passport_headers(response)
+
+
+class TestPetPassportRateLimit:
+    def test_ip_limit_returns_429_with_security_headers(
+        self, client, pet, settings
+    ):
+        settings.PASSPORT_RATE_LIMIT_IP = 2
+        settings.PASSPORT_RATE_LIMIT_TOKEN = 100
+        url = reverse("pet_passport", args=[pet.public_token])
+
+        assert client.get(url).status_code == 200
+        assert client.get(url).status_code == 200
+        response = client.get(url)
+
+        assert response.status_code == 429
+        assert response.json()["detail"] == (
+            "Слишком много запросов. Попробуйте позже."
+        )
+        assert int(response["Retry-After"]) >= 1
+        assert_public_passport_headers(response)
+
+    def test_ip_limit_is_shared_by_html_qr_and_pdf(self, client, pet, settings):
+        settings.PASSPORT_RATE_LIMIT_IP = 2
+        settings.PASSPORT_RATE_LIMIT_TOKEN = 100
+        token = pet.public_token
+
+        assert client.get(reverse("pet_passport", args=[token])).status_code == 200
+        assert client.get(reverse("pet_passport_qr", args=[token])).status_code == 200
+        assert client.get(passport_pdf_url(token)).status_code == 429
+
+    def test_ip_from_x_real_ip_has_separate_bucket(self, client, pet, settings):
+        settings.PASSPORT_RATE_LIMIT_IP = 1
+        settings.PASSPORT_RATE_LIMIT_TOKEN = 100
+        url = reverse("pet_passport", args=[pet.public_token])
+
+        assert client.get(url, HTTP_X_REAL_IP="203.0.113.10").status_code == 200
+        assert client.get(url, HTTP_X_REAL_IP="203.0.113.10").status_code == 429
+        assert client.get(url, HTTP_X_REAL_IP="203.0.113.11").status_code == 200
+
+    def test_token_limit_does_not_block_other_pets(self, client, pet, other_pet, settings):
+        settings.PASSPORT_RATE_LIMIT_IP = 100
+        settings.PASSPORT_RATE_LIMIT_TOKEN = 2
+        token = pet.public_token
+
+        assert client.get(reverse("pet_passport", args=[token])).status_code == 200
+        assert client.get(reverse("pet_passport_qr", args=[token])).status_code == 200
+        assert client.get(passport_pdf_url(token)).status_code == 429
+        assert (
+            client.get(
+                reverse("pet_passport", args=[other_pet.public_token])
+            ).status_code
+            == 200
+        )
+
+    def test_limit_resets_after_window(self, client, pet, settings, monkeypatch):
+        settings.PASSPORT_RATE_LIMIT_IP = 1
+        settings.PASSPORT_RATE_LIMIT_TOKEN = 100
+        settings.PASSPORT_RATE_WINDOW = 60
+        url = reverse("pet_passport", args=[pet.public_token])
+        clock = {"now": 1000.0}
+        monkeypatch.setattr(
+            "main_api.views.time",
+            SimpleNamespace(time=lambda: clock["now"]),
+        )
+
+        assert client.get(url).status_code == 200
+        assert client.get(url).status_code == 429
+        clock["now"] += 61
+        assert client.get(url).status_code == 200
 
 
 # ---------- Питание ----------
@@ -1118,6 +1676,34 @@ class TestAuth:
     def test_register_rejects_invalid_json(self, anon):
         assert anon.post(REGISTER, "{not json").status_code == 400
 
+    def test_register_default_timezone_is_utc(self, anon):
+        response = anon.post(REGISTER, register_body())
+        assert response.status_code == 201
+        assert response.json()["timezone"] == "UTC"
+        assert get_user_model().objects.get(username="anna").timezone == "UTC"
+
+    def test_register_blank_timezone_defaults_to_utc(self, anon):
+        for value in ("", "  "):
+            response = anon.post(REGISTER, register_body(timezone=value))
+            assert response.status_code == 201
+            assert response.json()["timezone"] == "UTC"
+            get_user_model().objects.all().delete()
+
+    def test_register_saves_timezone(self, anon):
+        response = anon.post(REGISTER, register_body(timezone="Europe/Moscow"))
+        assert response.status_code == 201
+        assert response.json()["timezone"] == "Europe/Moscow"
+        assert get_user_model().objects.get(username="anna").timezone == "Europe/Moscow"
+
+    @pytest.mark.parametrize(
+        "timezone", ["Mars/Olympus", 123, ["Europe/Moscow"], "Europe/Moscow; DROP"]
+    )
+    def test_register_rejects_invalid_timezone(self, anon, timezone):
+        response = anon.post(REGISTER, register_body(timezone=timezone))
+        assert response.status_code == 400
+        assert response.json()["detail"] == "Неизвестный часовой пояс."
+        assert not get_user_model().objects.exists()
+
     @pytest.mark.parametrize("login", ["anna", "anna@example.com", "ANNA@example.com"])
     def test_login_by_username_or_email(self, anon, member, login):
         response = anon.post(LOGIN, {"login": login, "password": PASSWORD})
@@ -1200,8 +1786,11 @@ class TestProfile:
             "last_name",
             "date_joined",
             "is_staff",
+            "language",
+            "timezone",
         }
         assert data["date_joined"] == owner.date_joined.date().isoformat()
+        assert data["timezone"] == "UTC"
 
     def test_update_profile(self, api, owner):
         body = profile_body(
@@ -1221,6 +1810,32 @@ class TestProfile:
     def test_update_keeps_session(self, api):
         api.put(ME, profile_body(username="renamed"))
         assert api.get(ME).json()["username"] == "renamed"
+
+    def test_update_timezone(self, api, owner):
+        response = api.put(ME, profile_body(timezone="Europe/Moscow"))
+        assert response.status_code == 200
+        assert response.json()["timezone"] == "Europe/Moscow"
+        owner.refresh_from_db()
+        assert owner.timezone == "Europe/Moscow"
+
+    def test_update_keeps_timezone_when_not_sent(self, api, owner):
+        owner.timezone = "Asia/Vladivostok"
+        owner.save()
+        response = api.put(ME, profile_body(first_name="Анна"))
+        assert response.status_code == 200
+        assert response.json()["timezone"] == "Asia/Vladivostok"
+        owner.refresh_from_db()
+        assert owner.timezone == "Asia/Vladivostok"
+
+    @pytest.mark.parametrize("timezone", ["Mars/Olympus", "", "  ", 123, None])
+    def test_update_rejects_invalid_timezone(self, api, owner, timezone):
+        owner.timezone = "Europe/Moscow"
+        owner.save()
+        response = api.put(ME, profile_body(timezone=timezone))
+        assert response.status_code == 400
+        assert response.json()["detail"] == "Неизвестный часовой пояс."
+        owner.refresh_from_db()
+        assert owner.timezone == "Europe/Moscow"
 
     @pytest.mark.parametrize(
         "overrides",
@@ -1298,6 +1913,73 @@ class TestProfile:
             ).status_code
             == 403
         )
+
+
+TIMEZONE_URL = "/user/auth/timezone"
+
+
+class TestTimezone:
+    def test_model_defaults_and_validation(self, owner):
+        assert owner.timezone == "UTC"
+        validate_timezone("Europe/Moscow")
+        validate_timezone("UTC")
+        for bad in ("Mars/Olympus", "", "Europe/Moscow ", 123):
+            with pytest.raises(ValidationError):
+                validate_timezone(bad)
+        owner.timezone = "Europe/Moscow"
+        owner.full_clean(exclude=["password"])
+        owner.timezone = "Nowhere/City"
+        with pytest.raises(ValidationError):
+            owner.full_clean(exclude=["password"])
+
+    def test_requires_login(self, anon):
+        response = anon.post(TIMEZONE_URL, {"timezone": "Europe/Moscow"})
+        assert response.status_code == 401
+
+    def test_requires_csrf(self, owner):
+        client = Client(enforce_csrf_checks=True)
+        client.force_login(owner)
+        response = ApiClient(client).post(TIMEZONE_URL, {"timezone": "Europe/Moscow"})
+        assert response.status_code == 403
+        owner.refresh_from_db()
+        assert owner.timezone == "UTC"
+
+    def test_only_post(self, api):
+        assert api.get(TIMEZONE_URL).status_code == 405
+
+    def test_updates_timezone(self, api, owner):
+        response = api.post(TIMEZONE_URL, {"timezone": "Europe/Moscow"})
+        assert response.status_code == 200
+        assert response.json() == {"timezone": "Europe/Moscow"}
+        owner.refresh_from_db()
+        assert owner.timezone == "Europe/Moscow"
+
+    @pytest.mark.parametrize(
+        "body",
+        [
+            {"timezone": "Mars/Olympus"},
+            {"timezone": "  "},
+            {"timezone": ""},
+            {"timezone": None},
+            {"timezone": 123},
+            {},
+        ],
+    )
+    def test_rejects_invalid_timezone(self, api, owner, body):
+        owner.timezone = "Europe/Moscow"
+        owner.save()
+        response = api.post(TIMEZONE_URL, body)
+        assert response.status_code == 400
+        assert response.json()["detail"] == "Неизвестный часовой пояс."
+        owner.refresh_from_db()
+        assert owner.timezone == "Europe/Moscow"
+
+    def test_error_in_english(self, member):
+        client = Client(HTTP_ACCEPT_LANGUAGE="en")
+        client.force_login(member)
+        response = ApiClient(client).post(TIMEZONE_URL, {"timezone": "Bad/Zone"})
+        assert response.status_code == 400
+        assert response.json()["detail"] == "Unknown timezone."
 
 
 # ---------- Контракт с app.js: полный круг запросов ----------
@@ -1949,3 +2631,611 @@ class TestJudgeLogin:
         settings.JUDGE_LOGIN_ENABLED = False
         assert judge(anon).status_code == 403
         assert anon.get(ME).status_code == 401
+
+
+# ---------- Демо-данные для жюри ----------
+
+TODAY = date(2026, 12, 15)
+
+
+class TestSeedDemo:
+    def test_fills_empty_account(self, owner):
+        result = seed_demo(owner, today=TODAY)
+
+        assert result == {"pets": 2, "weights": 32, "history": 15, "food": 7}
+        assert sorted(Pet.objects.filter(owner=owner).values_list("name", flat=True)) == [
+            "Барсик",
+            "Бублик",
+        ]
+        # у каждого питомца есть медкарта и график веса за восемь месяцев
+        for pet in owner.pets.all():
+            assert pet.med_card is not None
+            dates = list(pet.weight_entries.values_list("date", flat=True))
+            assert len(dates) == 16
+            assert dates == sorted(dates)
+            assert dates[-1] == TODAY
+
+    def test_contains_every_kind_of_reminder(self, owner):
+        seed_demo(owner, today=TODAY)
+        records = History.objects.filter(pet__owner=owner)
+
+        assert records.filter(done=False, date=TODAY).exists(), "дело на сегодня"
+        assert records.filter(done=False, date__gt=TODAY).exists(), "дело в будущем"
+        assert records.filter(done=False, date__lt=TODAY).exists(), "просроченное дело"
+        assert records.filter(done=True, next_date=TODAY + timedelta(days=1)).exists(), (
+            "повтор по расписанию"
+        )
+        assert records.filter(done=True, vet_conclusion__gt="").exists()
+        assert records.filter(done=False, time__isnull=False).exists()
+
+    def test_creates_tamagochi_once(self, owner):
+        seed_demo(owner, today=TODAY)
+        Pet.objects.filter(owner=owner).delete()
+        seed_demo(owner, today=TODAY)
+
+        assert Tamagochi.objects.filter(owner=owner).count() == 1
+
+    def test_does_not_duplicate_existing_data(self, owner):
+        seed_demo(owner, today=TODAY)
+        before = (
+            Pet.objects.count(),
+            WeightEntry.objects.count(),
+            History.objects.count(),
+            Food.objects.count(),
+        )
+
+        assert seed_demo(owner, today=TODAY) is None
+        assert Pet.objects.count() == before[0]
+        assert WeightEntry.objects.count() == before[1]
+        assert History.objects.count() == before[2]
+        assert Food.objects.count() == before[3]
+
+    def test_leaves_other_users_untouched(self, owner, stranger):
+        seed_demo(owner, today=TODAY)
+        assert not Pet.objects.filter(owner=stranger).exists()
+
+
+class TestSeedDemoCommand:
+    def make_judge(self, name="Мария"):
+        return get_user_model().objects.create(
+            username=f"judge-{name}", email=f"judge-{name}@petpulse.local"
+        )
+
+    def test_fills_judge_accounts_by_default(self):
+        user = self.make_judge()
+        out = io.StringIO()
+
+        call_command("seed_demo", stdout=out)
+
+        assert Pet.objects.filter(owner=user).count() == 2
+        assert "питомцев — 2" in out.getvalue()
+
+    def test_user_option_fills_regular_account(self, owner):
+        call_command("seed_demo", "--user", owner.username, stdout=io.StringIO())
+        assert Pet.objects.filter(owner=owner).count() == 2
+
+    def test_user_option_requires_existing_account(self):
+        with pytest.raises(CommandError):
+            call_command("seed_demo", "--user", "нет-такого", stdout=io.StringIO())
+
+    def test_second_run_skips_filled_account(self):
+        self.make_judge()
+        call_command("seed_demo", stdout=io.StringIO())
+        out = io.StringIO()
+
+        call_command("seed_demo", stdout=out)
+
+        assert "пропуск" in out.getvalue()
+        assert Pet.objects.count() == 2
+
+    def test_reset_replaces_data(self):
+        user = self.make_judge()
+        call_command("seed_demo", stdout=io.StringIO())
+        Pet.objects.filter(owner=user).update(name="Старое имя")
+
+        call_command("seed_demo", "--reset", stdout=io.StringIO())
+
+        assert not Pet.objects.filter(owner=user, name="Старое имя").exists()
+        assert Pet.objects.filter(owner=user).count() == 2
+        assert Tamagochi.objects.filter(owner=user).count() == 1
+
+    def test_without_judge_accounts_prints_hint(self):
+        out = io.StringIO()
+        call_command("seed_demo", stdout=out)
+        assert "Аккаунтов жюри пока нет" in out.getvalue()
+
+
+class TestJudgeDemoData:
+    def test_judge_login_fills_new_account(self, anon):
+        response = judge(anon, "Иван")
+
+        assert response.status_code == 200
+        user = get_user_model().objects.get(username="judge-иван")
+        assert Pet.objects.filter(owner=user).count() == 2
+        assert user.tamagochi.name == "Мурзик"
+
+    def test_judge_login_fills_medical_passport_demo(self, anon):
+        judge(anon, "Иван")
+        user = get_user_model().objects.get(username="judge-иван")
+        visit = History.objects.filter(
+            pet__owner=user, type="Визит к ветеринару", done=True
+        ).first()
+        medicine = History.objects.filter(pet__owner=user, type="Препарат").first()
+
+        assert visit and visit.clinic and visit.doctor
+        assert visit.note and visit.vet_conclusion
+        assert medicine and medicine.dosage
+        assert all(pet.public_token for pet in Pet.objects.filter(owner=user))
+
+    def test_judge_public_passport_shows_medical_details(self, anon):
+        judge(anon, "Иван")
+        user = get_user_model().objects.get(username="judge-иван")
+        pet = Pet.objects.filter(owner=user).first()
+        visit = History.objects.filter(
+            pet=pet, type="Визит к ветеринару", done=True
+        ).first()
+        medicine = History.objects.filter(
+            pet=pet, type="Препарат", done=True
+        ).first()
+
+        response = Client().get(reverse("pet_passport", args=[pet.public_token]))
+        html = response.content.decode()
+
+        assert response.status_code == 200
+        assert visit.clinic in html
+        assert visit.doctor in html
+        assert medicine.dosage in html
+
+    def test_repeated_login_keeps_account_and_data(self, anon):
+        judge(anon, "Иван")
+        user = get_user_model().objects.get(username="judge-иван")
+        before = Pet.objects.filter(owner=user).count()
+
+        judge(ApiClient(Client()), "Иван")
+
+        assert Pet.objects.filter(owner=user).count() == before
+
+    def test_regular_registration_stays_empty(self, anon):
+        response = anon.post(
+            "/user/auth/register",
+            {
+                "username": "новый",
+                "email": "new@example.com",
+                "password": PASSWORD,
+            },
+        )
+
+        assert response.status_code == 201
+        user = get_user_model().objects.get(username="новый")
+        assert not Pet.objects.filter(owner=user).exists()
+
+
+# ---------- Локализация RU/EN ----------
+
+LANGUAGE_URL = "/user/auth/language"
+
+
+@pytest.fixture
+def collect_reminders():
+    from main_api.management.commands.send_reminders import collect_reminders as fn
+
+    return fn
+
+
+class TestLanguageSwitch:
+    def test_guest_switch_sets_cookie(self, anon):
+        response = anon.post(LANGUAGE_URL, {"language": "en"})
+
+        assert response.status_code == 200
+        assert response.json() == {"language": "en"}
+        assert response.cookies[settings.LANGUAGE_COOKIE_NAME].value == "en"
+
+    def test_switch_saves_user_language(self, api, owner):
+        response = api.post(LANGUAGE_URL, {"language": "en"})
+
+        assert response.status_code == 200
+        assert response.cookies[settings.LANGUAGE_COOKIE_NAME].value == "en"
+        owner.refresh_from_db()
+        assert owner.language == "en"
+        assert api.get(ME).json()["language"] == "en"
+
+    @pytest.mark.parametrize("language", ["de", "", None, 1])
+    def test_rejects_unsupported_language(self, anon, language):
+        response = anon.post(LANGUAGE_URL, {"language": language})
+
+        assert response.status_code == 400
+        assert response.json()["detail"] == "Язык не поддерживается."
+
+    def test_invalid_json_in_english(self, anon):
+        client = Client(HTTP_ACCEPT_LANGUAGE="en")
+        response = client.post(
+            LANGUAGE_URL,
+            data="{not json",
+            content_type="application/json",
+            HTTP_ACCEPT="application/json",
+        )
+
+        assert response.status_code == 400
+        assert response.json()["detail"] == "Invalid JSON."
+
+    def test_register_in_english_saves_language(self):
+        client = Client(HTTP_ACCEPT_LANGUAGE="en")
+        response = client.post(
+            REGISTER,
+            data=json.dumps(register_body()),
+            content_type="application/json",
+            HTTP_ACCEPT="application/json",
+        )
+
+        assert response.status_code == 201
+        assert response.json()["language"] == "en"
+        assert response.cookies[settings.LANGUAGE_COOKIE_NAME].value == "en"
+        assert get_user_model().objects.get(username="anna").language == "en"
+
+    def test_me_sets_cookie_from_saved_language(self, owner):
+        owner.language = "en"
+        owner.save(update_fields=["language"])
+        response = logged_in(owner).get(ME)
+
+        assert response.json()["language"] == "en"
+        assert response.cookies[settings.LANGUAGE_COOKIE_NAME].value == "en"
+
+    def test_login_switches_cookie_to_user_language(self, member):
+        member.language = "en"
+        member.save(update_fields=["language"])
+        client = Client(HTTP_ACCEPT_LANGUAGE="ru")
+        response = client.post(
+            LOGIN,
+            data=json.dumps({"login": "anna", "password": PASSWORD}),
+            content_type="application/json",
+            HTTP_ACCEPT="application/json",
+        )
+
+        assert response.status_code == 200
+        assert response.cookies[settings.LANGUAGE_COOKIE_NAME].value == "en"
+
+    def test_judge_login_in_english_creates_english_account(self):
+        client = Client(HTTP_ACCEPT_LANGUAGE="en")
+        response = client.post(
+            JUDGE,
+            data=json.dumps({"name": "John"}),
+            content_type="application/json",
+            HTTP_ACCEPT="application/json",
+        )
+
+        assert response.status_code == 200
+        assert response.json()["language"] == "en"
+        user = get_user_model().objects.get(username="judge-john")
+        assert user.language == "en"
+        assert sorted(user.pets.values_list("name", flat=True)) == [
+            "Barsik",
+            "Bublik",
+        ]
+
+
+class TestLocalizedApi:
+    def test_unauthorized_error_in_english_by_header(self):
+        client = Client(HTTP_ACCEPT_LANGUAGE="en")
+        response = client.get(MAIN, HTTP_ACCEPT="application/json")
+
+        assert response.status_code == 401
+        assert response.json()["detail"] == "Sign-in required."
+
+    def test_error_in_english_by_cookie(self):
+        client = Client()
+        client.cookies[settings.LANGUAGE_COOKIE_NAME] = "en"
+        response = client.post(
+            LOGIN,
+            data=json.dumps({"login": "nobody", "password": "wrong"}),
+            content_type="application/json",
+            HTTP_ACCEPT="application/json",
+        )
+
+        assert response.status_code == 400
+        assert response.json()["detail"] == "Invalid username or password."
+
+    def test_template_language_and_switcher(self):
+        ru = Client().get(MAIN).content.decode()
+        assert 'window.PETPULSE_LANG = "ru"' in ru
+        assert "Профессионально. Бережно. С любовью." in ru
+        assert 'data-action="set-lang"' in ru
+        assert "js/i18n.js" in ru
+
+        en = Client(HTTP_ACCEPT_LANGUAGE="en").get(MAIN).content.decode()
+        assert 'window.PETPULSE_LANG = "en"' in en
+        assert "Professional. Gentle. With love." in en
+        assert "Мои питомцы" not in en  # русских подписей в шаблоне не осталось
+
+    def test_model_labels_follow_language(self):
+        user_model = get_user_model()
+        with translation.override("en"):
+            assert str(History._meta.verbose_name) == "History entry"
+            assert str(user_model._meta.get_field("language").verbose_name) == (
+                "Interface language"
+            )
+            labels = dict(History._meta.get_field("type").choices)
+            # значение для БД/API остаётся русским, переводится только подпись
+            assert labels["Вакцинация"] == "Vaccination"
+        # test Client оставляет активным язык последнего запроса, поэтому явно
+        # переключаемся на русский
+        with translation.override("ru"):
+            assert str(History._meta.verbose_name) == "Запись истории"
+            assert str(History._meta.get_field("type").choices[0][1]) == "Вакцинация"
+
+    def test_demo_data_in_english(self, owner):
+        with translation.override("en"):
+            seed_demo(owner, today=TODAY)
+
+        assert sorted(owner.pets.values_list("name", flat=True)) == [
+            "Barsik",
+            "Bublik",
+        ]
+        barsik = owner.pets.get(name="Barsik")
+        assert barsik.species == "Кот"
+        assert barsik.breed == "British Shorthair"
+        assert "Comprehensive vaccination" in set(
+            barsik.history.values_list("title", flat=True)
+        )
+        assert Food.objects.filter(pet=barsik, name="Boiled chicken").exists()
+        assert owner.tamagochi.name == "Murzik"
+
+    def test_reminders_in_user_language(self, collect_reminders):
+        user_en = get_user_model().objects.create(
+            username="enuser", email="en@example.com", language="en"
+        )
+        pet_en = Pet.objects.create(owner=user_en, name="Barsik")
+        History.objects.create(pet=pet_en, title="Walk", date=TODAY)
+        user_ru = get_user_model().objects.create(
+            username="ruuser", email="ru@example.com"
+        )
+        pet_ru = Pet.objects.create(owner=user_ru, name="Барсик")
+        History.objects.create(pet=pet_ru, title="Прогулка", date=TODAY)
+
+        reminders = collect_reminders(TODAY)
+
+        assert reminders[user_en] == ["Today: Walk (Barsik)"]
+        assert reminders[user_ru] == ["Сегодня: Прогулка (Барсик)"]
+
+
+# ---------- Часовые пояса и локальные напоминания ----------
+
+
+class TestTimezoneReminders:
+    def test_morning_collects_today_undone_tasks_with_time(self, collect_reminders):
+        user = get_user_model().objects.create(
+            username="rem-ru", email="rem-ru@example.com"
+        )
+        pet = Pet.objects.create(owner=user, name="Барсик")
+        History.objects.create(pet=pet, title="Прогулка", date=TODAY)
+        History.objects.create(
+            pet=pet, title="Кормление", date=TODAY, time=dt_time(9, 30)
+        )
+        History.objects.create(pet=pet, title="Сделано", date=TODAY, done=True)
+        History.objects.create(
+            pet=pet, title="Завтра", date=TODAY + timedelta(days=1)
+        )
+
+        lines = collect_reminders(TODAY)
+
+        assert sorted(lines[user]) == sorted(
+            [
+                "Сегодня: Прогулка (Барсик)",
+                "Сегодня в 09:30: Кормление (Барсик)",
+            ]
+        )
+        assert len(lines[user]) == 2
+
+    def test_evening_collects_tomorrow_tasks_and_repeats(self, collect_reminders):
+        tomorrow = TODAY + timedelta(days=1)
+        user = get_user_model().objects.create(
+            username="rem-ru", email="rem-ru@example.com"
+        )
+        pet = Pet.objects.create(owner=user, name="Барсик")
+        History.objects.create(
+            pet=pet,
+            title="Завтрашний визит",
+            date=tomorrow,
+            time=dt_time(10, 0),
+        )
+        History.objects.create(
+            pet=pet,
+            title="Прививка",
+            date=date(2026, 1, 1),
+            done=True,
+            next_date=tomorrow,
+        )
+        History.objects.create(pet=pet, title="Сегодня", date=TODAY)
+        History.objects.create(
+            pet=pet, title="Сделано завтра", date=tomorrow, done=True
+        )
+        History.objects.create(
+            pet=pet,
+            title="Другой повтор",
+            date=date(2026, 1, 1),
+            done=True,
+            next_date=tomorrow + timedelta(days=1),
+        )
+
+        lines = collect_reminders(TODAY, "evening")
+
+        assert sorted(lines[user]) == sorted(
+            [
+                "Завтра в 10:00: Завтрашний визит (Барсик)",
+                "Завтра повторить: Прививка (Барсик)",
+            ]
+        )
+        assert len(lines[user]) == 2
+
+    def test_evening_in_english(self, collect_reminders):
+        tomorrow = TODAY + timedelta(days=1)
+        user = get_user_model().objects.create(
+            username="rem-en", email="rem-en@example.com", language="en"
+        )
+        pet = Pet.objects.create(owner=user, name="Barsik")
+        History.objects.create(pet=pet, title="Walk", date=tomorrow)
+        History.objects.create(
+            pet=pet,
+            title="Vaccination",
+            date=date(2026, 1, 1),
+            done=True,
+            next_date=tomorrow,
+        )
+
+        lines = collect_reminders(TODAY, "evening")
+
+        assert sorted(lines[user]) == sorted(
+            [
+                "Tomorrow: Walk (Barsik)",
+                "Repeat tomorrow: Vaccination (Barsik)",
+            ]
+        )
+
+    def test_unknown_slot_raises(self, collect_reminders):
+        with pytest.raises(ValueError):
+            collect_reminders(TODAY, "night")
+
+    def test_zone_falls_back_to_utc(self):
+        assert reminders._user_zone("Europe/Moscow") == ZoneInfo("Europe/Moscow")
+        assert reminders._user_zone(None) == ZoneInfo("UTC")
+        assert reminders._user_zone("") == ZoneInfo("UTC")
+        assert reminders._user_zone("Bad/Zone") == ZoneInfo("UTC")
+
+
+class TestSendRemindersCommand:
+    @pytest.fixture
+    def push(self, monkeypatch):
+        pushes = []
+        monkeypatch.setattr(reminders, "push_enabled", lambda: True)
+        monkeypatch.setattr(
+            reminders,
+            "send_push",
+            lambda user, title, body, url: pushes.append((user, title, body, url))
+            or 1,
+        )
+        return pushes
+
+    def set_now(self, monkeypatch, now):
+        monkeypatch.setattr(
+            reminders, "timezone", SimpleNamespace(now=lambda: now)
+        )
+
+    def run_command(self, *args):
+        out = io.StringIO()
+        call_command("send_reminders", *args, stdout=out)
+        return out.getvalue()
+
+    def test_morning_sends_at_local_8_and_dedupes(self, owner, monkeypatch, push):
+        self.set_now(
+            monkeypatch, datetime(2026, 12, 16, 5, 0, tzinfo=dt_timezone.utc)
+        )
+        owner.timezone = "Europe/Moscow"
+        owner.save()
+        pet = Pet.objects.create(owner=owner, name="Барсик")
+        History.objects.create(pet=pet, title="Прогулка", date=date(2026, 12, 16))
+
+        out = self.run_command()
+
+        assert len(push) == 1
+        user, title, body, url = push[0]
+        assert user == owner
+        assert title == "PetPulse: напоминание"
+        assert body == "Сегодня: Прогулка (Барсик)"
+        assert url == "/user/#reminders"
+        assert ReminderDispatch.objects.filter(
+            user=owner, date=date(2026, 12, 16), slot="morning"
+        ).exists()
+        assert "Пользователей с напоминаниями: 1, отправлено push: 1" in out
+
+        again = self.run_command()
+        assert len(push) == 1
+        assert ReminderDispatch.objects.filter(user=owner).count() == 1
+        assert "отправлено push: 0" in again
+
+    def test_evening_sends_at_local_20_for_tomorrow(self, owner, monkeypatch, push):
+        self.set_now(
+            monkeypatch, datetime(2026, 12, 16, 17, 0, tzinfo=dt_timezone.utc)
+        )
+        owner.timezone = "Europe/Moscow"
+        owner.save()
+        pet = Pet.objects.create(owner=owner, name="Барсик")
+        History.objects.create(
+            pet=pet, title="Осмотр", date=date(2026, 12, 17), time=dt_time(9, 0)
+        )
+        History.objects.create(
+            pet=pet,
+            title="Прививка",
+            date=date(2026, 1, 1),
+            done=True,
+            next_date=date(2026, 12, 17),
+        )
+
+        self.run_command()
+
+        assert len(push) == 1
+        _, title, body, _ = push[0]
+        assert title == "PetPulse: дел — 2"
+        assert sorted(body.splitlines()) == sorted(
+            [
+                "Завтра в 09:00: Осмотр (Барсик)",
+                "Завтра повторить: Прививка (Барсик)",
+            ]
+        )
+        assert ReminderDispatch.objects.filter(
+            user=owner, date=date(2026, 12, 16), slot="evening"
+        ).exists()
+
+    def test_only_users_at_their_local_slot_hour_receive(
+        self, owner, stranger, monkeypatch, push
+    ):
+        self.set_now(
+            monkeypatch, datetime(2026, 12, 16, 5, 0, tzinfo=dt_timezone.utc)
+        )
+        owner.timezone = "Europe/Moscow"  # 08:00 — утро
+        owner.save()
+        stranger.timezone = "UTC"  # 05:00 — не слот
+        stranger.save()
+        for user in (owner, stranger):
+            pet = Pet.objects.create(owner=user, name="Питомец")
+            History.objects.create(
+                pet=pet, title="Дело", date=date(2026, 12, 16)
+            )
+
+        self.run_command()
+
+        assert [user.username for user, *_ in push] == [owner.username]
+        assert not ReminderDispatch.objects.filter(user=stranger).exists()
+
+    def test_off_slot_hour_sends_nothing(self, owner, monkeypatch, push):
+        self.set_now(
+            monkeypatch, datetime(2026, 12, 16, 12, 0, tzinfo=dt_timezone.utc)
+        )
+        pet = Pet.objects.create(owner=owner, name="Барсик")
+        History.objects.create(pet=pet, title="Прогулка", date=date(2026, 12, 16))
+
+        out = self.run_command()
+
+        assert push == []
+        assert not ReminderDispatch.objects.exists()
+        assert "отправлено push: 0" in out
+
+    def test_dry_run_prints_without_sending_or_marking(self, owner, monkeypatch):
+        self.set_now(
+            monkeypatch, datetime(2026, 12, 16, 5, 0, tzinfo=dt_timezone.utc)
+        )
+        owner.timezone = "Europe/Moscow"
+        owner.save()
+        pet = Pet.objects.create(owner=owner, name="Барсик")
+        History.objects.create(pet=pet, title="Прогулка", date=date(2026, 12, 16))
+        monkeypatch.setattr(reminders, "push_enabled", lambda: False)
+
+        out = self.run_command("--dry-run")
+
+        assert owner.username in out
+        assert "Сегодня: Прогулка (Барсик)" in out
+        assert not ReminderDispatch.objects.exists()
+
+    def test_push_disabled_without_dry_run(self, monkeypatch):
+        monkeypatch.setattr(reminders, "push_enabled", lambda: False)
+        out, err = io.StringIO(), io.StringIO()
+        call_command("send_reminders", stdout=out, stderr=err)
+        assert "VAPID-ключи не заданы, push выключен." in err.getvalue()

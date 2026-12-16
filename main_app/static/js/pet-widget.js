@@ -1,3 +1,7 @@
+// t() приходит из i18n.js (подключён раньше этого файла); запасной вариант —
+// вернуть русскую строку как есть, если виджет загрузили отдельно.
+const tr = (text, params) => (typeof t === "function" ? t(text, params) : text);
+
 class PetWidget extends HTMLElement {
   static STORAGE_KEY_DATA   = "pet_widget_data";
   static STORAGE_KEY_POS    = "pet_widget_pos";
@@ -88,7 +92,7 @@ class PetWidget extends HTMLElement {
     this._loadPosition();
     this._bindEvents();
 
-    this.speechText = "Привет! Я " + this.data.pet_name + "!";
+    this.speechText = tr("Привет! Я {name}!", { name: this.data.pet_name });
     this.speechTimer = 60;
 
     this._applyPosition();
@@ -117,7 +121,7 @@ class PetWidget extends HTMLElement {
     if (!v || !this.data) return;
     this.data.pet_name = v;
     this._saveData();
-    this.speechText = "Меня теперь зовут " + v + "!";
+    this.speechText = tr("Меня теперь зовут {name}!", { name: v });
     this.speechTimer = 60;
   }
 
@@ -126,7 +130,7 @@ class PetWidget extends HTMLElement {
     if ((value !== "dog" && value !== "cat") || !this.data) return;
     this.data.pet_type = value;
     this._saveData();
-    this.speechText = value === "cat" ? "Мяу! Теперь я котик" : "Гав! Теперь я собачка";
+    this.speechText = value === "cat" ? tr("Мяу! Теперь я котик") : tr("Гав! Теперь я собачка");
     this.speechTimer = 60;
     this._spawnHearts(4);
   }
@@ -152,7 +156,7 @@ class PetWidget extends HTMLElement {
 
   _loadData() {
     const defaultData = {
-      pet_name: this.getAttribute("name") || "Бобик",
+      pet_name: this.getAttribute("name") || tr("Бобик"),
       pet_type: this.getAttribute("type") || "dog"
     };
     const raw = localStorage.getItem(this._dataKey());
@@ -319,11 +323,11 @@ class PetWidget extends HTMLElement {
     this._spawnHearts(kind === "pet" ? 8 : 4);
 
     if (kind === "play_catch") {
-      const variants = ["Поймал!", "Догнал!", "Ты не уйдёшь!"];
+      const variants = [tr("Поймал!"), tr("Догнал!"), tr("Ты не уйдёшь!")];
       this.speechText = variants[Math.floor(Math.random() * variants.length)];
     } else if (kind === "pet") {
-      const sound = this.data.pet_type === "cat" ? "Мур-мур-мур!" : "Гав-гав!";
-      this.speechText = sound + " Так приятно!";
+      const sound = this.data.pet_type === "cat" ? tr("Мур-мур-мур!") : tr("Гав-гав!");
+      this.speechText = sound + tr(" Так приятно!");
     }
     this.speechTimer = 75;
   }
@@ -331,12 +335,12 @@ class PetWidget extends HTMLElement {
   _togglePlay() {
     this.playMode = !this.playMode;
     if (this.playMode) {
-      this.speechText = "Ура! Бежим играть!";
+      this.speechText = tr("Ура! Бежим играть!");
       this.speechTimer = 60;
       this.petVx = (Math.random() < 0.5 ? -1 : 1) * this._randRange(2, 5);
       this.petVy = (Math.random() < 0.5 ? -1 : 1) * this._randRange(2, 5);
     } else {
-      this.speechText = "Отдыхаем...";
+      this.speechText = tr("Отдыхаем...");
       this.speechTimer = 60;
       this.petVx = 0;
       this.petVy = 0;

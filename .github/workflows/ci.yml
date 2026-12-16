@@ -14,6 +14,28 @@ on:
 jobs:
   test-and-lint:
     runs-on: ubuntu-latest
+    env:
+      # Должны совпадать с сервисом postgres ниже: .env в CI нет,
+      # поэтому Django берёт эти переменные из окружения.
+      DB_NAME: django_db
+      DB_USER: user_db
+      DB_PASSWORD: fakepass
+      DB_HOST: 127.0.0.1
+      DB_PORT: "5432"
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: django_db
+          POSTGRES_USER: user_db
+          POSTGRES_PASSWORD: fakepass
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U user_db -d django_db"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     steps:
       - name: Checkout code
         uses: actions/checkout@v6
@@ -27,11 +49,21 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements/test.txt
-          
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
       - name: Run Django tests
         run: |
           cd main_app
           pytest
+
+      - name: Run frontend tests
+        run: |
+          cd main_app
+          node --test js_tests/*.test.mjs
 
   build-and-verify:
     runs-on: ubuntu-latest
@@ -91,17 +123,25 @@ jobs:
           scp ./docker-compose.yml $SERVER:~/app/docker-compose.yml
           scp ./scripts/setup_ssl.sh $SERVER:~/app/setup_ssl.sh
           scp ./scripts/ensure_superuser.py $SERVER:~/app/ensure_superuser.py
+          scp ./scripts/backup_db.sh $SERVER:~/app/backup_db.sh
           scp -r ./nginx/ $SERVER:~/app/
           
           # 3. Полный цикл развертывания, генерации SSL и настройки крона
           ssh $SERVER "
+            set -e
             cd ~/app &&
             
             # Дописываем доменные имена в .env на сервере, беря значение из секретов GitHub
             # Если домен еще не привязан к серверу, используйте IP сервера в секрете DOMAIN
             sudo sed -i '/^DOMAIN=/d;/^FQDN=/d' .env 2>/dev/null || true
             printf '\nDOMAIN=%s\nFQDN=%s\n' '${{ secrets.DOMAIN }}' '${{ secrets.DOMAIN }}' >> .env
-            
+
+            # Креды PostgreSQL пайплайн не создаёт: они должны быть в .env на сервере
+            if ! grep -Eq '^DB_PASSWORD=.+' .env; then
+              echo 'DB_PASSWORD не задан в ~/app/.env: добавьте DB_NAME, DB_USER и DB_PASSWORD' >&2
+              exit 1
+            fi
+
             # Запуск скрипта генерации SSL-сертификатов Let's Encrypt (из оригинального пайплайна)
             sudo sh setup_ssl.sh '${{ secrets.DOMAIN }}' '${{ secrets.LE_EMAIL }}' ~/app
             
@@ -110,7 +150,15 @@ jobs:
             
             # Загрузка нового образа, перезапуск контейнеров и чистка мусора
             sudo IMAGE_NAME=${{ env.IMAGE_NAME }} docker compose pull
-            sudo IMAGE_NAME=${{ env.IMAGE_NAME }} docker compose up -d --remove-orphans
+
+            # Бэкап текущей БД перед обновлением; при первом запуске базы ещё нет.
+            # Кавычки и \$ экранированы: проверка выполняется на сервере, а не на runner'е
+            if [ -n \"\$(sudo docker compose ps -q --status running db 2>/dev/null)\" ]; then
+              sudo bash backup_db.sh
+            fi
+
+            # --wait: дождаться healthcheck'ов db и server перед миграциями/exec
+            sudo IMAGE_NAME=${{ env.IMAGE_NAME }} docker compose up -d --wait --wait-timeout 180 --remove-orphans
             # Идемпотентное создание суперюзера из секретов: скрипт подаётся
             # на stdin manage.py shell, переменные прокидываются через -e
             sudo docker compose exec -T \
@@ -120,7 +168,9 @@ jobs:
               server python manage.py shell < ensure_superuser.py
             sudo docker image prune -f
             
-            # Восстановление Крон-задачи для рассылки напоминаний Django (каждый день в 06:00 UTC)
-            (sudo crontab -l 2>/dev/null | grep -v send_reminders;
-            echo \"0 6 * * * cd \$HOME/app && sudo docker compose exec -T server python manage.py send_reminders >> /var/log/petpulse-reminders.log 2>&1\") | sudo crontab -
+            # Восстановление крон-задач: бэкап БД (03:00 UTC) и рассылка напоминаний каждый час
+            # (команда сама выбирает пользователей, у которых локально 08:00 или 20:00)
+            (sudo crontab -l 2>/dev/null | grep -v send_reminders | grep -v backup_db || true;
+            echo \"0 3 * * * cd \$HOME/app && bash backup_db.sh >> /var/log/petpulse-backup.log 2>&1\";
+            echo \"0 * * * * cd \$HOME/app && sudo docker compose exec -T server python manage.py send_reminders >> /var/log/petpulse-reminders.log 2>&1\") | sudo crontab -
           "

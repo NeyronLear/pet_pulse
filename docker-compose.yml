@@ -1,22 +1,20 @@
 services:
   server:
     environment:
-      DB_PATH: /data/db.sqlite3
-
+      DB_HOST: db
+      DB_PORT: "5432"
+    depends_on:
+      db:
+        condition: service_healthy
     # в CI/на ВМ используется готовый образ из registry; локально — собирается из исходников
     image: ${IMAGE_NAME:-pet_pulse_1337:local}
-
     expose:
       - "8000"
-
     env_file:
       - .env
-
     volumes:
       - static:/app/main_app/staticfiles
       - media:/app/main_app/media
-      - db:/data
-
     healthcheck:
       test:
         [
@@ -29,6 +27,20 @@ services:
       timeout: 3s
       retries: 10
       start_period: 5s
+
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ${DB_NAME:-django_db}
+      POSTGRES_USER: ${DB_USER:-user_db}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD must be set in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
   
   nginx:
     image: nginx:1.29-alpine
@@ -49,4 +61,4 @@ services:
 volumes:
   static:
   media:
-  db:
+  pgdata:
