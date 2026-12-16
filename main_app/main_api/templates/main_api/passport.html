@@ -1,0 +1,198 @@
+{% load static i18n %}
+{% get_current_language as LANGUAGE_CODE %}
+{% trans "не указаны" as not_specified %}
+<!doctype html>
+<html lang="{{ LANGUAGE_CODE }}">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="robots" content="noindex,nofollow" />
+    <title>{{ pet.name }} · {% trans "Паспорт питомца" %}</title>
+    <link rel="stylesheet" href="{% static 'css/styles.css' %}" />
+    <link rel="apple-touch-icon" href="{% static 'img/logo.jpeg' %}" />
+  </head>
+  <body class="passport-body">
+    <main class="passport">
+      <header class="passport-top">
+        <a class="logo" href="{% url 'main' %}">
+          <img src="{% static 'img/logo.jpeg' %}" alt="" /> PetPulse
+        </a>
+        <div class="actions">
+          <a class="button light" href="{% url 'pet_passport_pdf' pet.public_token %}">
+            {% trans "Скачать PDF" %}
+          </a>
+          <button type="button" class="button light" onclick="window.print()">
+            {% trans "Распечатать" %}
+          </button>
+        </div>
+      </header>
+
+      <article class="passport-card">
+        <section class="passport-hero">
+          {% if pet.photo %}
+            <img class="passport-photo" src="{{ pet.photo.url }}" alt="{{ pet.name }}" />
+          {% else %}
+            <span class="avatar passport-avatar">{{ pet.name|first|upper }}</span>
+          {% endif %}
+          <div class="passport-title">
+            <span class="eyebrow">{% trans "МЕДИЦИНСКИЙ ПАСПОРТ" %}</span>
+            <h1>{{ pet.name }}</h1>
+            <p class="muted">
+              {{ species_label }}{% if pet.breed %} · {{ pet.breed }}{% endif %}
+            </p>
+            {% if pet.birth_date %}
+              <p class="muted">
+                {% trans "Дата рождения:" %} {{ pet.birth_date|date:"d.m.Y" }}
+              </p>
+            {% endif %}
+          </div>
+          <div class="passport-qr">
+            {{ qr_svg|safe }}
+            <small>{% trans "Отсканируйте, чтобы открыть паспорт" %}</small>
+          </div>
+        </section>
+
+        <p class="passport-hint">
+          {% trans "Если вы нашли питомца, свяжитесь с владельцем по контактам ниже." %}
+        </p>
+
+        <section class="passport-section">
+          <h2>{% trans "Контакт владельца" %}</h2>
+          {% if owner_name %}<p><b>{{ owner_name }}</b></p>{% endif %}
+          {% if pet.owner.phone %}
+            <p>
+              <a class="passport-phone" href="tel:{{ pet.owner.phone }}">{{ pet.owner.phone }}</a>
+            </p>
+          {% else %}
+            <p class="muted">{% trans "Телефон не указан." %}</p>
+          {% endif %}
+        </section>
+
+        <section class="passport-section">
+          <h2>{% trans "Важное о здоровье" %}</h2>
+          <div class="passport-facts">
+            <div>
+              <span>{% trans "Аллергии" %}</span>
+              <strong>{{ medcard.allergies|default:not_specified }}</strong>
+            </div>
+            <div>
+              <span>{% trans "Хронические заболевания" %}</span>
+              <strong>{{ medcard.chronic_conditions|default:not_specified }}</strong>
+            </div>
+            <div>
+              <span>{% trans "Вес" %}</span>
+              <strong>
+                {% if medcard.weight %}
+                  {{ medcard.weight }} {% trans "кг" %}
+                {% else %}
+                  {% trans "не указан" %}
+                {% endif %}
+              </strong>
+            </div>
+          </div>
+        </section>
+
+        <section class="passport-section">
+          <div class="passport-section-head">
+            <h2>{% trans "Визиты в клинику" %}</h2>
+            <span class="muted">{{ visits|length }}</span>
+          </div>
+          {% for visit in visits %}
+            <article class="passport-entry">
+              <div class="passport-entry-top">
+                <strong>{{ visit.title }}</strong>
+                <span class="muted">
+                  {{ visit.date|date:"d.m.Y" }}{% if visit.time %} · {{ visit.time|time:"H:i" }}{% endif %}
+                </span>
+              </div>
+              {% if visit.clinic or visit.doctor %}
+                <p class="muted">
+                  {% if visit.clinic %}{{ visit.clinic }}{% endif %}
+                  {% if visit.clinic and visit.doctor %} · {% endif %}
+                  {% if visit.doctor %}{{ visit.doctor }}{% endif %}
+                </p>
+              {% endif %}
+              {% if visit.note %}
+                <p><b>{% trans "Почему обращались:" %}</b> {{ visit.note|linebreaksbr }}</p>
+              {% endif %}
+              {% if visit.vet_conclusion %}
+                <p><b>{% trans "Что сделали:" %}</b> {{ visit.vet_conclusion|linebreaksbr }}</p>
+              {% endif %}
+              {% if visit.next_date %}
+                <p class="record-next">
+                  {% trans "Следующий визит:" %} {{ visit.next_date|date:"d.m.Y" }}
+                </p>
+              {% endif %}
+            </article>
+          {% empty %}
+            <p class="muted">{% trans "Пока нет записей о визитах." %}</p>
+          {% endfor %}
+        </section>
+
+        <section class="passport-section">
+          <div class="passport-section-head">
+            <h2>{% trans "Препараты" %}</h2>
+            <span class="muted">{{ medications|length }}</span>
+          </div>
+          {% for medication in medications %}
+            <article class="passport-entry">
+              <div class="passport-entry-top">
+                <strong>{{ medication.title }}</strong>
+                <span class="muted">{{ medication.date|date:"d.m.Y" }}</span>
+              </div>
+              {% if medication.dosage %}
+                <p class="muted">
+                  <b>{% trans "Дозировка / схема:" %}</b> {{ medication.dosage }}
+                </p>
+              {% endif %}
+              {% if medication.note %}
+                <p><b>{% trans "Зачем назначен:" %}</b> {{ medication.note|linebreaksbr }}</p>
+              {% endif %}
+              {% if medication.vet_conclusion %}
+                <p><b>{% trans "Результат:" %}</b> {{ medication.vet_conclusion|linebreaksbr }}</p>
+              {% endif %}
+              {% if medication.next_date %}
+                <p class="record-next">
+                  {% trans "Курс до:" %} {{ medication.next_date|date:"d.m.Y" }}
+                </p>
+              {% endif %}
+            </article>
+          {% empty %}
+            <p class="muted">{% trans "Пока нет записей о препаратах." %}</p>
+          {% endfor %}
+        </section>
+
+        <section class="passport-section">
+          <div class="passport-section-head">
+            <h2>{% trans "Вакцинации и обработки" %}</h2>
+            <span class="muted">{{ prevention|length }}</span>
+          </div>
+          {% for record in prevention %}
+            <article class="passport-entry">
+              <div class="passport-entry-top">
+                <strong>{{ record.title }}</strong>
+                <span class="muted">{{ record.date|date:"d.m.Y" }}</span>
+              </div>
+              {% if record.note %}<p>{{ record.note|linebreaksbr }}</p>{% endif %}
+              {% if record.vet_conclusion %}
+                <p><b>{% trans "Что сделали:" %}</b> {{ record.vet_conclusion|linebreaksbr }}</p>
+              {% endif %}
+              {% if record.next_date %}
+                <p class="record-next">
+                  {% trans "Следующая дата:" %} {{ record.next_date|date:"d.m.Y" }}
+                </p>
+              {% endif %}
+            </article>
+          {% empty %}
+            <p class="muted">{% trans "Пока нет записей о вакцинациях и обработках." %}</p>
+          {% endfor %}
+        </section>
+
+        <footer class="passport-footer">
+          <span>PetPulse · {% trans "С заботой о тех, кто рядом" %}</span>
+          <span class="muted">{{ public_url }}</span>
+        </footer>
+      </article>
+    </main>
+  </body>
+</html>

@@ -97,6 +97,13 @@ describe("аватарки в разделах", () => {
   });
 });
 
+describe("навигация при перезагрузке", () => {
+  test("открытый раздел сохраняется после перезагрузки (смена языка)", async () => {
+    const { app: loaded } = await loadApp({ hash: "#health" });
+    assert.equal(loaded.location.hash, "#health");
+  });
+});
+
 describe("поле фото в форме питомца", () => {
   test("новый питомец — только выбор файла", () => {
     const html = str(app.photoField({}));
