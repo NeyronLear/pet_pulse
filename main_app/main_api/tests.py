@@ -376,6 +376,38 @@ class TestHistory:
         assert data["note"] == "Чешется ухо"
         assert data["vet_conclusion"] == "Взяли соскоб, назначили капли"
 
+    def test_create_strips_structured_medical_fields(self, api, pet):
+        response = api.post(
+            history_url(pet.id),
+            history_body(
+                pet,
+                type="Визит к ветеринару",
+                title="Осмотр",
+                clinic="  Ветклиника  ",
+                doctor="  Анна Смирнова  ",
+                dosage="  2 капли  ",
+            ),
+        )
+
+        assert response.status_code == 201
+        data = response.json()
+        assert data["clinic"] == "Ветклиника"
+        assert data["doctor"] == "Анна Смирнова"
+        assert data["dosage"] == "2 капли"
+
+    @pytest.mark.parametrize(
+        "field,length",
+        [("clinic", 201), ("doctor", 151), ("dosage", 201)],
+    )
+    def test_create_rejects_too_long_structured_fields(self, api, pet, field, length):
+        response = api.post(
+            history_url(pet.id),
+            history_body(pet, **{field: "x" * length}),
+        )
+
+        assert response.status_code == 400
+        assert History.objects.count() == 0
+
     def test_update_structured_medical_fields(self, api, pet, record):
         response = api.put(
             history_url(pet.id),
@@ -587,6 +619,7 @@ class TestPetPassport:
         owner.phone = "+7 999 123-45-67"
         owner.save()
         card.chronic_conditions = "Хронический гастрит"
+        card.notes = "Личная заметка владельца"
         card.save()
 
         url = reverse("pet_passport", args=[pet.public_token])
@@ -603,6 +636,7 @@ class TestPetPassport:
         assert "2 капли 2 раза в день" in html
         assert "Курица" in html
         assert "Хронический гастрит" in html
+        assert "Личная заметка владельца" not in html
         assert "Иван Петров" in html
         assert "+7 999 123-45-67" in html
         assert "Скрытое напоминание" not in html
@@ -618,6 +652,9 @@ class TestPetPassport:
         assert response.status_code == 200
         assert "не указаны" in html
         assert "Телефон не указан." in html
+        assert "Пока нет записей о визитах." in html
+        assert "Пока нет записей о препаратах." in html
+        assert "Пока нет записей о вакцинациях и обработках." in html
 
     def test_unknown_token_is_404(self, client):
         url = reverse("pet_passport", args=[uuid.uuid4()])
@@ -630,6 +667,11 @@ class TestPetPassport:
         assert b"<svg" in response.content
         assert b"viewBox=" in response.content
         assert b"shape-rendering=\"crispEdges\"" in response.content
+        assert response["X-Robots-Tag"] == "noindex, nofollow"
+
+    def test_qr_unknown_token_is_404(self, client):
+        url = reverse("pet_passport_qr", args=[uuid.uuid4()])
+        assert client.get(url).status_code == 404
 
     def test_english_passport(self, client, pet, medical_history):
         response = Client(HTTP_ACCEPT_LANGUAGE="en").get(
@@ -642,6 +684,102 @@ class TestPetPassport:
         assert "Medications" in html
         assert "Vaccinations and parasite treatments" in html
         assert "Cat" in html
+
+    def test_public_page_shows_prevention(self, client, pet):
+        History.objects.create(
+            pet=pet,
+            type="Вакцинация",
+            title="Прививка от бешенства",
+            date=date(2026, 4, 1),
+            note="Плановая вакцинация.",
+            vet_conclusion="Перенесла хорошо.",
+            next_date=date(2027, 4, 1),
+            done=True,
+        )
+        History.objects.create(
+            pet=pet,
+            type="Обработка",
+            title="Обработка от клещей",
+            date=date(2026, 5, 1),
+            done=True,
+        )
+
+        response = client.get(reverse("pet_passport", args=[pet.public_token]))
+        html = response.content.decode()
+
+        assert "Вакцинации и обработки" in html
+        assert "Прививка от бешенства" in html
+        assert "Плановая вакцинация." in html
+        assert "Перенесла хорошо." in html
+        assert "01.04.2027" in html
+        assert "Обработка от клещей" in html
+
+    def test_public_page_limits_records_and_keeps_newest(self, client, pet):
+        for index in range(8):
+            History.objects.create(
+                pet=pet,
+                type="Визит к ветеринару",
+                title=f"Визит {index + 1}",
+                date=date(2026, 1, 1) + timedelta(days=index),
+                done=True,
+            )
+        for index in range(12):
+            History.objects.create(
+                pet=pet,
+                type="Препарат",
+                title=f"Препарат {index + 1}",
+                date=date(2026, 2, 1) + timedelta(days=index),
+                done=True,
+            )
+        for index in range(8):
+            History.objects.create(
+                pet=pet,
+                type="Вакцинация",
+                title=f"Прививка {index + 1}",
+                date=date(2026, 3, 1) + timedelta(days=index),
+                done=True,
+            )
+
+        response = client.get(reverse("pet_passport", args=[pet.public_token]))
+        html = response.content.decode()
+
+        assert (
+            "<strong>Визит 8</strong>" in html
+            and html.index("<strong>Визит 8</strong>")
+            < html.index("<strong>Визит 7</strong>")
+        )
+        assert "<strong>Визит 3</strong>" in html
+        assert "<strong>Визит 2</strong>" not in html
+        assert "<strong>Визит 1</strong>" not in html
+        assert "<strong>Препарат 12</strong>" in html
+        assert "<strong>Препарат 3</strong>" in html
+        assert "<strong>Препарат 2</strong>" not in html
+        assert "<strong>Препарат 1</strong>" not in html
+        assert "<strong>Прививка 8</strong>" in html
+        assert "<strong>Прививка 3</strong>" in html
+        assert "<strong>Прививка 2</strong>" not in html
+        assert "<strong>Прививка 1</strong>" not in html
+
+    def test_public_page_escapes_medical_text(self, client, pet):
+        History.objects.create(
+            pet=pet,
+            type="Визит к ветеринару",
+            title="<script>alert(1)</script>",
+            date=date(2026, 7, 1),
+            note="<b>важное</b>",
+            done=True,
+        )
+
+        response = client.get(reverse("pet_passport", args=[pet.public_token]))
+        html = response.content.decode()
+
+        assert "<script>alert(1)</script>" not in html
+        assert "&lt;script&gt;alert(1)&lt;/script&gt;" in html
+        assert "<b>важное</b>" not in html
+        assert "&lt;b&gt;важное&lt;/b&gt;" in html
+
+    def test_malformed_token_is_404(self, client):
+        assert client.get("/user/p/not-a-uuid").status_code == 404
 
 
 # ---------- Питание ----------
@@ -2260,6 +2398,25 @@ class TestJudgeDemoData:
         assert visit.note and visit.vet_conclusion
         assert medicine and medicine.dosage
         assert all(pet.public_token for pet in Pet.objects.filter(owner=user))
+
+    def test_judge_public_passport_shows_medical_details(self, anon):
+        judge(anon, "Иван")
+        user = get_user_model().objects.get(username="judge-иван")
+        pet = Pet.objects.filter(owner=user).first()
+        visit = History.objects.filter(
+            pet=pet, type="Визит к ветеринару", done=True
+        ).first()
+        medicine = History.objects.filter(
+            pet=pet, type="Препарат", done=True
+        ).first()
+
+        response = Client().get(reverse("pet_passport", args=[pet.public_token]))
+        html = response.content.decode()
+
+        assert response.status_code == 200
+        assert visit.clinic in html
+        assert visit.doctor in html
+        assert medicine.dosage in html
 
     def test_repeated_login_keeps_account_and_data(self, anon):
         judge(anon, "Иван")

@@ -92,6 +92,11 @@ describe("медицинский дневник", () => {
     assert.match(html, /data-action="edit" data-kind="visit" data-id="10"/);
     assert.match(html, /data-action="edit" data-kind="medicine" data-id="11"/);
     assert.match(html, /data-action="edit" data-kind="health" data-id="12"/);
+    assert.doesNotMatch(html, /data-action="edit" data-kind="health" data-id="10"/);
+    assert.doesNotMatch(html, /data-action="edit" data-kind="health" data-id="11"/);
+    assert.match(html, /data-filter="Вакцинация"/);
+    assert.doesNotMatch(html, /data-filter="Визит к ветеринару"/);
+    assert.doesNotMatch(html, /data-filter="Препарат"/);
   });
 
   test("в приёме видно клинику, врача, причину и что сделали", () => {
@@ -120,6 +125,7 @@ describe("медицинский дневник", () => {
     assert.match(html, /Осмотр уха/);
     assert.match(html, /СЛЕДУЮЩИЙ ВИЗИТ/);
     assert.match(html, /Капли для ушей/);
+    assert.match(html, /Ветклиника «Зелёный кот»/);
   });
 
   test("следующий визит — ближайшая будущая дата, прошедшие не считаются", () => {
@@ -139,15 +145,74 @@ describe("медицинский дневник", () => {
     assert.match(html, /У этого питомца пока нет записей здоровья\./);
   });
 
+  test("если есть только приёмы и препараты, другие записи пусты", () => {
+    app.state.history = [visit, medicine];
+    const html = str(app.healthView());
+    assert.match(html, /У этого питомца пока нет других записей\./);
+  });
+
+  test("без питомцев страница здоровья показывает пустое состояние", () => {
+    app.state.pets = [];
+    app.state.history = [];
+    assert.match(str(app.healthView()), /Пока нет записей здоровья\./);
+  });
+
+  test("сводка без данных показывает пустые состояния", () => {
+    app.state.history = [];
+    const html = str(app.healthSummary(pet));
+    assert.match(html, /Пока не было/);
+    assert.match(html, /Не запланирован/);
+    assert.match(html, /Курсов сейчас нет/);
+  });
+
+  test("в активных препаратах нет завершённых курсов", () => {
+    app.state.history = [
+      {
+        ...medicine,
+        id: 30,
+        title: "Завершённый курс",
+        date: "2026-01-01",
+        next_date: "2020-01-01",
+      },
+      {
+        ...medicine,
+        id: 31,
+        title: "Долгий курс",
+        date: "2026-02-01",
+        next_date: "2099-01-01",
+      },
+      {
+        ...medicine,
+        id: 32,
+        title: "Без срока",
+        date: "2026-03-01",
+        next_date: "",
+      },
+    ];
+    const html = str(app.healthSummary(pet));
+    assert.doesNotMatch(html, /Завершённый курс/);
+    assert.match(html, /Долгий курс/);
+    assert.match(html, /Без срока/);
+  });
+
+  test("неизвестный фильтр других записей сбрасывается на «Все»", () => {
+    app.ui.historyType = "Визит к ветеринару";
+    const html = str(app.healthView());
+    assert.match(html, /Прививка/);
+    assert.match(html, /data-filter="Все"/);
+  });
+
   test("QR-паспорт виден в медкарте и карточке питомца", () => {
     const medCard = str(app.medCard(pet));
     assert.match(medCard, /QR-ПАСПОРТ/);
     assert.match(medCard, /\/user\/p\/token-123\/qr.svg/);
     assert.match(medCard, /\/user\/p\/token-123"/);
+    assert.match(medCard, /loading="lazy"/);
 
     const petCard = str(app.petCard(pet));
     assert.match(petCard, /QR-паспорт/);
     assert.match(petCard, /\/user\/p\/token-123"/);
+    assert.match(petCard, /rel="noopener"/);
   });
 
   test("без токена ссылка на паспорт не рисуется", () => {
@@ -167,6 +232,61 @@ describe("медицинский дневник", () => {
     assert.match(medicineFields, /name="vet_conclusion"/);
   });
 
+  test("быстрые формы создают нужный тип записи и заполняются при редактировании", () => {
+    assert.deepEqual(
+      { ...app.EDITORS.visit.defaults() },
+      { done: true, type: "Визит к ветеринару" },
+    );
+    assert.deepEqual(
+      { ...app.EDITORS.medicine.defaults() },
+      { done: true, type: "Препарат" },
+    );
+    assert.equal(app.EDITORS.visit.title(), "Новый приём в клинике");
+    assert.equal(app.EDITORS.visit.title(visit), "Приём в клинике");
+    assert.equal(app.EDITORS.medicine.title(), "Новый препарат");
+    assert.equal(app.EDITORS.medicine.title(medicine), "Препарат");
+
+    const visitFields = str(app.EDITORS.visit.fields(visit));
+    assert.match(visitFields, /Ветклиника «Зелёный кот»/);
+    assert.match(visitFields, /Анна Смирнова/);
+    assert.match(visitFields, /Питомец чешет ухо\./);
+    assert.match(visitFields, /2026-12-20/);
+
+    const medicineFields = str(app.EDITORS.medicine.fields(medicine));
+    assert.match(medicineFields, /2 капли 2 раза в день/);
+    assert.match(medicineFields, /Отит наружного уха\./);
+  });
+
+  test("пустые поля в карточках приёма и препарата не выводятся", () => {
+    const emptyVisit = {
+      ...visit,
+      time: "",
+      clinic: "",
+      doctor: "",
+      note: "",
+      vet_conclusion: "",
+      next_date: "",
+    };
+    const visitHtml = str(app.visitCard(emptyVisit));
+    assert.doesNotMatch(visitHtml, /medical-where/);
+    assert.doesNotMatch(visitHtml, /Зачем обращались:/);
+    assert.doesNotMatch(visitHtml, /Что сделали:/);
+    assert.doesNotMatch(visitHtml, /Следующий визит:/);
+
+    const emptyMedicine = {
+      ...medicine,
+      dosage: "",
+      note: "",
+      vet_conclusion: "",
+      next_date: "",
+    };
+    const medicineHtml = str(app.medicineCard(emptyMedicine));
+    assert.doesNotMatch(medicineHtml, /Дозировка/);
+    assert.doesNotMatch(medicineHtml, /Зачем назначен:/);
+    assert.doesNotMatch(medicineHtml, /Результат:/);
+    assert.doesNotMatch(medicineHtml, /Курс до:/);
+  });
+
   test("английские подписи разделов", async () => {
     const { app: en } = await loadApp({ lang: "en" });
     en.state.pets = [pet];
@@ -180,5 +300,15 @@ describe("медицинский дневник", () => {
     assert.match(html, /Medications/);
     assert.match(html, /Vaccinations, treatments and more/);
     assert.match(html, /QR PASSPORT/);
+
+    const visitFields = str(en.EDITORS.visit.fields(visit));
+    assert.match(visitFields, /Clinic/);
+    assert.match(visitFields, /Vet/);
+    assert.match(visitFields, /Why you went/);
+    assert.equal(en.EDITORS.visit.title(visit), "Clinic visit");
+
+    const medicineFields = str(en.EDITORS.medicine.fields(medicine));
+    assert.match(medicineFields, /Dosage \/ schedule/);
+    assert.equal(en.EDITORS.medicine.title(medicine), "Medication");
   });
 });
