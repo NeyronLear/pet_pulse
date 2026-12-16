@@ -150,6 +150,7 @@ const RESOURCES = {
       breed: row.breed,
       birth: row.birth_date ?? "",
       photo: row.photo ?? "", // адрес картинки; меняется только через api.savePhoto/removePhoto
+      public_token: row.public_token ?? "",
     }),
     toServer: (pet) => ({
       id: pet.id,
@@ -168,6 +169,9 @@ const RESOURCES = {
       title: row.title,
       date: row.date,
       time: (row.time ?? "").slice(0, 5), // Django отдаёт "10:00:00", интерфейсу нужно "10:00"
+      clinic: row.clinic ?? "",
+      doctor: row.doctor ?? "",
+      dosage: row.dosage ?? "",
       note: row.note,
       vet_conclusion: row.vet_conclusion,
       next_date: row.next_date,
@@ -180,6 +184,9 @@ const RESOURCES = {
       title: record.title,
       date: record.date,
       time: record.time || null,
+      clinic: record.clinic ?? "",
+      doctor: record.doctor ?? "",
+      dosage: record.dosage ?? "",
       note: record.note,
       vet_conclusion: record.vet_conclusion,
       next_date: record.next_date ?? null,
@@ -634,7 +641,16 @@ function petCard(pet) {
         <dt>${t("Записей здоровья")}</dt>
         <dd>${healthRecords.length}</dd>
       </dl>
-      <button class="button light full" data-action="edit" data-kind="pet" data-id="${pet.id}">${t("Изменить карточку")}</button>
+      <div class="pet-actions">
+        <button class="button light full" data-action="edit" data-kind="pet" data-id="${pet.id}">${t("Изменить карточку")}</button>
+        ${pet.public_token && html`
+          <a
+            class="button light full"
+            href="${API_ROOT}/p/${pet.public_token}"
+            target="_blank"
+            rel="noopener"
+          >${t("QR-паспорт")}</a>`}
+      </div>
     </article>`;
 }
 
@@ -649,14 +665,25 @@ function historyPet() {
 
 function healthView() {
   const pet = historyPet();
-  const petRecords = state.health.filter((record) => sameId(record.pet, pet?.id));
-  const records = petRecords
-    .filter((record) => ui.historyType === "Все" || record.type === ui.historyType)
-    .sort((a, b) => byDateTime(b, a));
-  // «Все» плюс типы из HISTORY_TYPES, которые реально есть в истории питомца
-  const filters = ["Все", ...HISTORY_TYPES.map(([value]) => value)].filter(
-    (type) => type === "Все" || petRecords.some((record) => record.type === type),
+  const petRecords = healthRecordsFor(pet?.id);
+  const visits = visitsFor(pet?.id);
+  const medications = medicationsFor(pet?.id);
+  const otherRecords = petRecords.filter(
+    (record) => record.type !== VISIT_TYPE && record.type !== MEDICINE_TYPE,
   );
+  const otherFilters = ["Все", ...HISTORY_TYPES.map(([value]) => value)].filter(
+    (type) =>
+      type === "Все" ||
+      (type !== VISIT_TYPE &&
+        type !== MEDICINE_TYPE &&
+        otherRecords.some((record) => record.type === type)),
+  );
+  const activeFilter = otherFilters.includes(ui.historyType)
+    ? ui.historyType
+    : "Все";
+  const filteredOther = otherRecords
+    .filter((record) => activeFilter === "Все" || record.type === activeFilter)
+    .sort(newestHealthFirst);
   return html`
     ${pageHeading({
       title: t("Здоровье в деталях"),
@@ -679,28 +706,174 @@ function healthView() {
               )}
             </div>
             ${medCard(pet)}
-            <p class="day-label">${t("ИСТОРИЯ ПИТОМЦА")}</p>
-            <div class="filters" role="group" aria-label="${t("Тип записи")}">
-              ${filters.map(
-                (type) => html`<button
-                  class="filter ${ui.historyType === type && "active"}"
-                  data-action="filter-history"
-                  data-filter="${type}"
-                  aria-pressed="${String(ui.historyType === type)}"
-                >${t(type)}</button>`,
-              )}
-            </div>
-            ${
-              records.length
-                ? html`<div class="timeline">${records.map(healthRecord)}</div>`
+            ${healthSummary(pet)}
+
+            <section class="medical-section">
+              <div class="section-head">
+                <div>
+                  <p class="day-label">${t("ПРИЁМЫ В КЛИНИКЕ")}</p>
+                  <h2>${t("Приёмы в клинике")}</h2>
+                  <p class="muted">${t("Зачем обращались и что сделали.")}</p>
+                </div>
+                <button class="button light" data-action="add" data-kind="visit">+ ${t("Добавить приём")}</button>
+              </div>
+              ${
+                visits.length
+                  ? html`<div class="medical-grid">${visits.map(visitCard)}</div>`
+                  : emptyCard(t("Пока нет приёмов в клинике."))
+              }
+            </section>
+
+            <section class="medical-section">
+              <div class="section-head">
+                <div>
+                  <p class="day-label">${t("ПРЕПАРАТЫ")}</p>
+                  <h2>${t("Препараты")}</h2>
+                  <p class="muted">${t("Дозировка, причина назначения и результат.")}</p>
+                </div>
+                <button class="button light" data-action="add" data-kind="medicine">+ ${t("Добавить препарат")}</button>
+              </div>
+              ${
+                medications.length
+                  ? html`<div class="medical-grid">${medications.map(medicineCard)}</div>`
+                  : emptyCard(t("Пока нет записей о препаратах."))
+              }
+            </section>
+
+            <section class="medical-section">
+              <div class="section-head">
+                <div>
+                  <p class="day-label">${t("ДРУГИЕ ЗАПИСИ")}</p>
+                  <h2>${t("Вакцинации, обработки и другое")}</h2>
+                </div>
+                <button class="button light" data-action="add" data-kind="health">+ ${t("Добавить запись")}</button>
+              </div>
+              ${otherRecords.length
+                ? html`
+                    <div class="filters" role="group" aria-label="${t("Тип записи")}">
+                      ${otherFilters.map(
+                        (type) => html`<button
+                          class="filter ${activeFilter === type && "active"}"
+                          data-action="filter-history"
+                          data-filter="${type}"
+                          aria-pressed="${String(activeFilter === type)}"
+                        >${t(type)}</button>`,
+                      )}
+                    </div>
+                    ${
+                      filteredOther.length
+                        ? html`<div class="timeline">${filteredOther.map(healthRecord)}</div>`
+                        : emptyCard(t("Нет записей с выбранным типом."))
+                    }`
                 : emptyCard(
                     petRecords.length
-                      ? t("Нет записей с выбранным типом.")
+                      ? t("У этого питомца пока нет других записей.")
                       : t("У этого питомца пока нет записей здоровья."),
-                  )
-            }`
+                  )}
+            </section>`
         : emptyCard(t("Пока нет записей здоровья."))
     }`;
+}
+
+const VISIT_TYPE = "Визит к ветеринару";
+const MEDICINE_TYPE = "Препарат";
+
+const healthRecordsFor = (petId) =>
+  state.health.filter((record) => sameId(record.pet, petId));
+const newestHealthFirst = (a, b) => byDateTime(b, a);
+const visitsFor = (petId) =>
+  healthRecordsFor(petId)
+    .filter((record) => record.type === VISIT_TYPE)
+    .sort(newestHealthFirst);
+const medicationsFor = (petId) =>
+  healthRecordsFor(petId)
+    .filter((record) => record.type === MEDICINE_TYPE)
+    .sort(newestHealthFirst);
+
+function nextVisitFor(petId) {
+  return visitsFor(petId)
+    .filter((record) => record.next_date && record.next_date >= todayKey())
+    .sort((a, b) => a.next_date.localeCompare(b.next_date))[0];
+}
+
+function healthSummary(pet) {
+  const visits = visitsFor(pet.id);
+  const lastVisit = visits[0];
+  const nextVisit = nextVisitFor(pet.id);
+  const activeMedications = medicationsFor(pet.id).filter(
+    (record) => !record.next_date || record.next_date >= todayKey(),
+  );
+  return html`
+    <div class="medical-summary">
+      <article class="card summary-card">
+        <span class="eyebrow">${t("ПОСЛЕДНИЙ ПРИЁМ")}</span>
+        ${
+          lastVisit
+            ? html`<strong>${lastVisit.title}</strong>
+                <small>${formatDate(lastVisit.date)}${lastVisit.clinic && ` · ${lastVisit.clinic}`}</small>`
+            : html`<strong>${t("Пока не было")}</strong>`
+        }
+      </article>
+      <article class="card summary-card">
+        <span class="eyebrow">${t("СЛЕДУЮЩИЙ ВИЗИТ")}</span>
+        ${
+          nextVisit
+            ? html`<strong>${formatDate(nextVisit.next_date)}</strong>
+                <small>${nextVisit.title}</small>`
+            : html`<strong>${t("Не запланирован")}</strong>`
+        }
+      </article>
+      <article class="card summary-card">
+        <span class="eyebrow">${t("АКТИВНЫЕ ПРЕПАРАТЫ")}</span>
+        <strong>${activeMedications.length || t("Нет")}</strong>
+        <small>${
+          activeMedications.length
+            ? activeMedications.slice(0, 2).map((record) => record.title).join(" · ")
+            : t("Курсов сейчас нет")
+        }</small>
+      </article>
+    </div>`;
+}
+
+function visitCard(record) {
+  return html`
+    <article class="card record medical-card visit-card">
+      <div class="section-head">
+        <span class="eyebrow">${formatDate(record.date)}</span>
+        <span class="badge">${t("Визит")}</span>
+      </div>
+      <h3>${record.title}</h3>
+      ${
+        (record.time || record.clinic || record.doctor) &&
+        html`<p class="medical-where">${[record.time, record.clinic, record.doctor].filter(Boolean).join(" · ")}</p>`
+      }
+      ${record.note && html`<p class="record-field"><b>${t("Зачем обращались:")}</b> ${record.note}</p>`}
+      ${record.vet_conclusion && html`<p class="record-field"><b>${t("Что сделали:")}</b> ${record.vet_conclusion}</p>`}
+      ${record.next_date && html`<p class="record-next">${t("Следующий визит:")} ${formatDate(record.next_date)}</p>`}
+      <div class="actions">
+        <button class="button light" data-action="edit" data-kind="visit" data-id="${record.id}">${t("Изменить")}</button>
+        <button class="button-danger" data-action="delete" data-bucket="history" data-id="${record.id}">${t("Удалить запись")}</button>
+      </div>
+    </article>`;
+}
+
+function medicineCard(record) {
+  return html`
+    <article class="card record medical-card medicine-card">
+      <div class="section-head">
+        <span class="eyebrow">${formatDate(record.date)}</span>
+        <span class="badge warn">${t("Препарат")}</span>
+      </div>
+      <h3>${record.title}</h3>
+      ${record.dosage && html`<p class="medical-where"><b>${t("Дозировка / схема:")}</b> ${record.dosage}</p>`}
+      ${record.note && html`<p class="record-field"><b>${t("Зачем назначен:")}</b> ${record.note}</p>`}
+      ${record.vet_conclusion && html`<p class="record-field"><b>${t("Результат:")}</b> ${record.vet_conclusion}</p>`}
+      ${record.next_date && html`<p class="record-next">${t("Курс до:")} ${formatDate(record.next_date)}</p>`}
+      <div class="actions">
+        <button class="button light" data-action="edit" data-kind="medicine" data-id="${record.id}">${t("Изменить")}</button>
+        <button class="button-danger" data-action="delete" data-bucket="history" data-id="${record.id}">${t("Удалить запись")}</button>
+      </div>
+    </article>`;
 }
 
 // Медкарта питомца: в БД она одна на питомца (OneToOne) и может быть ещё не создана.
@@ -748,11 +921,32 @@ function medCard(pet) {
       <div class="actions center">
         <button class="button light full" data-action="edit" data-kind="medcard" data-id="${pet.id}">${card ? t("Изменить") : t("Заполнить")}</button>
       </div>
+      ${pet.public_token && html`
+        <div class="passport-share">
+          <span class="eyebrow">${t("QR-ПАСПОРТ")}</span>
+          <div class="passport-share-body">
+            <img
+              class="passport-qr-thumb"
+              src="${API_ROOT}/p/${pet.public_token}/qr.svg"
+              alt="${t("QR-код паспорта")}"
+              loading="lazy"
+            />
+            <div>
+              <p class="muted">${t("Ссылка для ветеринара или того, кто найдёт питомца. Открывается без входа.")}</p>
+              <a
+                class="button light full"
+                href="${API_ROOT}/p/${pet.public_token}"
+                target="_blank"
+                rel="noopener"
+              >${t("Открыть паспорт")}</a>
+            </div>
+          </div>
+        </div>`}
     </article>`;
 }
 
 function healthRecord(record) {
-  const isMedicine = record.type === "Препарат";
+  const isMedicine = record.type === MEDICINE_TYPE;
   return html`
     <article class="card record timeline-item ${isMedicine && "medicine"}">
       <div class="section-head">
@@ -895,7 +1089,7 @@ function profileView() {
           <div class="section-head">
             <h2>${t("Экскурсия")}</h2>
           </div>
-          <p class="muted">${t("Короткий тур по главным экранам: главная, здоровье, напоминания и питание.")}</p>
+          <p class="muted">${t("Короткий тур по главным экранам: главная, здоровье, медпаспорт, напоминания и питание.")}</p>
           <div class="actions">
             <button class="button light" data-action="tour-start">${t("Начать экскурсию")}</button>
           </div>
@@ -1182,6 +1376,10 @@ const HISTORY_TYPES = [
   ["Другое", t("Другое")],
 ];
 
+const HEALTH_TYPES = HISTORY_TYPES.filter(
+  ([value]) => value !== VISIT_TYPE && value !== MEDICINE_TYPE,
+);
+
 // Описание каждой формы:
 //   bucket   — ключ state (он же ресурс в RESOURCES), куда сохраняем
 //   defaults — поля, которых нет в форме, но нужны новой записи (получает id из openEditor)
@@ -1247,7 +1445,7 @@ const EDITORS = {
       petField(item.pet),
       titleField(t("Название"), item.title ?? ""),
       dateField(item.date),
-      selectField("type", t("Тип записи"), HISTORY_TYPES, item.type),
+      selectField("type", t("Тип записи"), HEALTH_TYPES, item.type),
       textareaField("note", t("Причина и наблюдения"), item.note ?? ""),
       textareaField(
         "vet_conclusion",
@@ -1255,6 +1453,63 @@ const EDITORS = {
         item.vet_conclusion ?? "",
       ),
       inputField("next_date", t("Следующая дата (необязательно)"), {
+        type: "date",
+        value: item.next_date ?? "",
+      }),
+    ],
+  },
+  visit: {
+    bucket: "history",
+    defaults: () => ({ done: true, type: VISIT_TYPE }),
+    title: (item) =>
+      item ? t("Приём в клинике") : t("Новый приём в клинике"),
+    fields: (item = {}) => [
+      petField(item.pet),
+      titleField(t("Повод / название"), item.title ?? ""),
+      dateField(item.date),
+      inputField("time", t("Время (необязательно)"), {
+        type: "time",
+        value: item.time ?? "",
+      }),
+      inputField("clinic", t("Клиника"), {
+        value: item.clinic ?? "",
+        maxlength: 200,
+      }),
+      inputField("doctor", t("Врач"), {
+        value: item.doctor ?? "",
+        maxlength: 150,
+      }),
+      textareaField("note", t("Зачем обращались"), item.note ?? ""),
+      textareaField(
+        "vet_conclusion",
+        t("Что сделали и назначили"),
+        item.vet_conclusion ?? "",
+      ),
+      inputField("next_date", t("Следующий визит (необязательно)"), {
+        type: "date",
+        value: item.next_date ?? "",
+      }),
+    ],
+  },
+  medicine: {
+    bucket: "history",
+    defaults: () => ({ done: true, type: MEDICINE_TYPE }),
+    title: (item) => (item ? t("Препарат") : t("Новый препарат")),
+    fields: (item = {}) => [
+      petField(item.pet),
+      titleField(t("Название препарата"), item.title ?? ""),
+      dateField(item.date),
+      inputField("dosage", t("Дозировка / схема"), {
+        value: item.dosage ?? "",
+        maxlength: 200,
+      }),
+      textareaField("note", t("Зачем назначен"), item.note ?? ""),
+      textareaField(
+        "vet_conclusion",
+        t("Результат / что сделано"),
+        item.vet_conclusion ?? "",
+      ),
+      inputField("next_date", t("Курс до (необязательно)"), {
         type: "date",
         value: item.next_date ?? "",
       }),
@@ -1903,7 +2158,7 @@ handleAuthForm($("#register-form"), {
 
 // ---------- Экскурсия по демо-данным ----------
 
-// Четыре подсказки для жюри: что смотреть и где. Маршрут каждой подсказки
+// Пять подсказок для жюри: что смотреть и где. Маршрут каждой подсказки
 // совпадает с пунктом меню, поэтому тур сам переключает страницы.
 const TOUR_STEPS = [
   {
@@ -1914,7 +2169,12 @@ const TOUR_STEPS = [
   {
     route: "health",
     title: t("Здоровье под контролем"),
-    text: t("В медкарте — аллергии и хронические болезни, график веса за восемь месяцев (клик по графику раскрывает его крупно) и история процедур с заключениями врача."),
+    text: t("В медкарте — аллергии и хронические болезни, график веса за восемь месяцев (клик по графику раскрывает его крупно), отдельные разделы приёмов и препаратов и история процедур с заключениями врача."),
+  },
+  {
+    route: "health",
+    title: t("Медпаспорт по QR-коду"),
+    text: t("В медкарте есть QR-медпаспорт: покажите его ветеринару или тому, кто найдёт питомца. Там фото, контакты владельца, аллергии, визиты, препараты и профилактика."),
   },
   {
     route: "reminders",
@@ -1931,7 +2191,9 @@ const TOUR_STEPS = [
 let tourStep = 0;
 
 // Тур показывается один раз на аккаунт; повторно его можно запустить из профиля.
-const tourSeenKey = () => `petpulse-tour:${ui.user?.id ?? "guest"}`;
+const TOUR_VERSION = "v2";
+const tourSeenKey = () =>
+  `petpulse-tour:${TOUR_VERSION}:${ui.user?.id ?? "guest"}`;
 
 function tourSeen() {
   try {

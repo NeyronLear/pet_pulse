@@ -1,10 +1,12 @@
 """Обработка запросов"""
 
+import io
 import json
 import logging
 from datetime import date
 from decimal import Decimal, InvalidOperation
 
+import segno
 from django import forms
 from django.conf import settings
 from django.contrib.auth import (
@@ -18,6 +20,7 @@ from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 from django.http import HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, render
+from django.urls import reverse
 from django.utils import translation
 from django.utils.crypto import constant_time_compare
 from django.utils.dateparse import parse_date, parse_time
@@ -168,6 +171,7 @@ def pet_to_json(pet: Pet) -> dict:
         "breed": pet.breed,
         "birth_date": _iso(pet.birth_date),
         "photo": pet.photo.url if pet.photo else None,
+        "public_token": str(pet.public_token),
     }
 
 
@@ -179,6 +183,9 @@ def history_to_json(record: History) -> dict:
         "title": record.title,
         "date": _iso(record.date),
         "time": record.time.strftime("%H:%M:%S") if record.time else None,
+        "clinic": record.clinic,
+        "doctor": record.doctor,
+        "dosage": record.dosage,
         "note": record.note,
         "vet_conclusion": record.vet_conclusion,
         "next_date": _iso(record.next_date),
@@ -582,6 +589,9 @@ class HistoryView(LoginRequiredJsonMixin, View):
                 title=title,
                 date=_date(data.get("date")),
                 time=_time(data.get("time")),
+                clinic=(data.get("clinic") or "").strip(),
+                doctor=(data.get("doctor") or "").strip(),
+                dosage=(data.get("dosage") or "").strip(),
                 note=data.get("note") or "",
                 vet_conclusion=data.get("vet_conclusion") or "",
                 next_date=_date(data.get("next_date")),
@@ -612,6 +622,9 @@ class HistoryView(LoginRequiredJsonMixin, View):
             return bad_request(_("Неверный формат даты или времени."))
         record.type = data.get("type") or record.type
         record.title = title
+        record.clinic = (data.get("clinic") or "").strip()
+        record.doctor = (data.get("doctor") or "").strip()
+        record.dosage = (data.get("dosage") or "").strip()
         record.note = data.get("note") or ""
         record.vet_conclusion = data.get("vet_conclusion") or record.vet_conclusion
         record.done = bool(data.get("done", record.done))
@@ -699,6 +712,88 @@ class MedcardView(LoginRequiredJsonMixin, View):
         card = get_object_or_404(MedCard, pk=card_id, pet_id=pet_id)
         card.delete()
         return JsonResponse(None, safe=False, status=204)
+
+
+# ---------- Публичный QR-паспорт ----------
+
+
+def _passport_qr_svg(url: str, scale: int = 5) -> str:
+    """SVG с QR-кодом для публичного паспорта."""
+    qr = segno.make(url, error="m")
+    size, _ = qr.symbol_size(scale=scale, border=2)
+    output = io.BytesIO()
+    qr.save(
+        output,
+        kind="svg",
+        scale=scale,
+        border=2,
+        dark="#235846",
+        light="#ffffff",
+    )
+    svg = output.getvalue().decode("utf-8")
+    svg = svg.split("?>", 1)[1].lstrip() if svg.startswith("<?xml") else svg
+    # viewBox нужен, чтобы inline-SVG не обрезался при масштабировании.
+    return svg.replace(
+        "<svg ",
+        f'<svg viewBox="0 0 {size} {size}" preserveAspectRatio="xMidYMid meet" '
+        'shape-rendering="crispEdges" ',
+        1,
+    )
+
+
+def _passport_url(request: HttpRequest, pet: Pet) -> str:
+    return request.build_absolute_uri(reverse("pet_passport", args=[pet.public_token]))
+
+
+def _public_passport_records(pet: Pet):
+    records = History.objects.filter(pet=pet, done=True).order_by(
+        "-date", "-time", "-id"
+    )
+    return {
+        "visits": records.filter(type="Визит к ветеринару")[:6],
+        "medications": records.filter(type="Препарат")[:10],
+        "prevention": records.filter(type__in=["Вакцинация", "Обработка"])[:6],
+    }
+
+
+class PetPassportView(View):
+    """Публичный медпаспорт питомца по токену."""
+
+    def get(self, request: HttpRequest, token):
+        pet = get_object_or_404(
+            Pet.objects.select_related("owner"), public_token=token
+        )
+        medcard = MedCard.objects.filter(pet=pet).first()
+        public_url = _passport_url(request, pet)
+        response = render(
+            request,
+            "main_api/passport.html",
+            {
+                "pet": pet,
+                "owner_name": pet.owner.get_full_name().strip(),
+                "medcard": medcard,
+                "species_label": _(pet.species),
+                "public_url": public_url,
+                "qr_svg": _passport_qr_svg(public_url),
+                **_public_passport_records(pet),
+            },
+        )
+        response["X-Robots-Tag"] = "noindex, nofollow"
+        response["Cache-Control"] = "no-store"
+        return response
+
+
+class PetPassportQrView(View):
+    """SVG с QR-кодом публичного паспорта."""
+
+    def get(self, request: HttpRequest, token):
+        pet = get_object_or_404(Pet, public_token=token)
+        response = HttpResponse(
+            _passport_qr_svg(_passport_url(request, pet), scale=6),
+            content_type="image/svg+xml",
+        )
+        response["X-Robots-Tag"] = "noindex, nofollow"
+        return response
 
 
 # ---------- Замеры веса (RESOURCES.weights.path === "/weight/<pet_id>") ----------

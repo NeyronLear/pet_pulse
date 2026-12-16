@@ -106,6 +106,7 @@ export async function loadApp({
   const app = vm.runInContext(`({
     state, ui, RESOURCES, EDITORS, api, request,
     petAvatar, petTag, photoField, miniPet, petCard, medCard,
+    healthView, healthSummary, visitCard, medicineCard, nextVisitFor,
     healthRecord, foodCard, eventRow, replaceItem, PHOTO_MAX_SIZE,
     petAge, lastWeight, nextEventFor, formatWeight,
     drawLineChart, drawWeightCharts, reloadWeights,

@@ -1,5 +1,7 @@
 """Модели БД приложения"""
 
+import uuid
+
 from django.conf import settings
 from django.contrib.auth.models import AbstractUser
 from django.contrib.auth.validators import UnicodeUsernameValidator
@@ -67,6 +69,12 @@ class Pet(models.Model):
     breed = models.CharField(_("Порода"), max_length=100, blank=True)
     birth_date = models.DateField(_("Дата рождения"), null=True, blank=True)
     photo = models.ImageField(_("Фото"), upload_to="pets/", blank=True, null=True)
+    public_token = models.UUIDField(
+        _("Токен публичного паспорта"),
+        default=uuid.uuid4,
+        unique=True,
+        editable=False,
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -162,8 +170,11 @@ class History(models.Model):
     title = models.CharField(_("Название"), max_length=200)
     date = models.DateField(_("Дата"))
     time = models.TimeField(_("Время"), null=True, blank=True)
-    note = models.TextField(_("Наблюдения и заметки"), blank=True)
-    vet_conclusion = models.TextField(_("Заключение ветеринара"), blank=True)
+    clinic = models.CharField(_("Клиника"), max_length=200, blank=True)
+    doctor = models.CharField(_("Врач"), max_length=150, blank=True)
+    dosage = models.CharField(_("Дозировка / схема"), max_length=200, blank=True)
+    note = models.TextField(_("Повод обращения и наблюдения"), blank=True)
+    vet_conclusion = models.TextField(_("Что сделано и заключение"), blank=True)
     next_date = models.DateField(_("Следующая дата"), null=True, blank=True)
     done = models.BooleanField(_("Выполнено"), default=False)
     created_at = models.DateTimeField(auto_now_add=True)

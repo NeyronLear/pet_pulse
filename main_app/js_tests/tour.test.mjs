@@ -24,7 +24,7 @@ describe("экскурсия", () => {
     assert.equal(app.location.hash, "#home");
   });
 
-  test("четыре шага ведут на четыре экрана", () => {
+  test("пять шагов ведут по экранам презентации", () => {
     app.startTour();
     const routes = ["#home"];
 
@@ -37,18 +37,21 @@ describe("экскурсия", () => {
       routes,
       Array.from(app.TOUR_STEPS, (step) => `#${step.route}`),
     );
-    assert.equal($("#tour-step").textContent, `4 из 4`);
+    assert.equal(
+      $("#tour-step").textContent,
+      `${app.TOUR_STEPS.length} из ${app.TOUR_STEPS.length}`,
+    );
     assert.equal($("[data-action='tour-next']").textContent, "Начать");
   });
 
   test("«Назад» возвращает на предыдущий шаг и не уходит раньше первого", () => {
     app.startTour();
     app.prevTourStep();
-    assert.equal($("#tour-step").textContent, "1 из 4");
+    assert.equal($("#tour-step").textContent, `1 из ${app.TOUR_STEPS.length}`);
 
     app.nextTourStep();
     app.prevTourStep();
-    assert.equal($("#tour-step").textContent, "1 из 4");
+    assert.equal($("#tour-step").textContent, `1 из ${app.TOUR_STEPS.length}`);
     assert.equal($("#tour-title").textContent, app.TOUR_STEPS[0].title);
   });
 
@@ -69,6 +72,14 @@ describe("экскурсия", () => {
 
     assert.equal($("#tour").hidden, true);
     assert.equal(app.tourSeen(), true);
+  });
+
+  test("в экскурсии есть шаг про медпаспорт", () => {
+    const step = app.TOUR_STEPS.find((item) => item.title.includes("Медпаспорт"));
+
+    assert.ok(step, "шаг про медпаспорт должен быть в презентации");
+    assert.equal(step.route, "health");
+    assert.match(step.text, /QR-медпаспорт/);
   });
 
   test("автозапуск срабатывает один раз и только при наличии питомцев", async () => {

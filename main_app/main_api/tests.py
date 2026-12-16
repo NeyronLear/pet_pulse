@@ -7,6 +7,7 @@ Accept: application/json, id записи в теле PUT и в ?id= у DELETE.
 
 import io
 import json
+import uuid
 from datetime import date, timedelta
 
 import pytest
@@ -177,6 +178,12 @@ def test_routes_are_mounted_under_user_prefix(pet):
     assert food_url(pet.id) == f"/user/food/{pet.id}"
     assert card_url(pet.id) == f"/user/med_card/{pet.id}"
     assert weight_url(pet.id) == f"/user/weight/{pet.id}"
+    assert reverse("pet_passport", args=[pet.public_token]) == (
+        f"/user/p/{pet.public_token}"
+    )
+    assert reverse("pet_passport_qr", args=[pet.public_token]) == (
+        f"/user/p/{pet.public_token}/qr.svg"
+    )
 
 
 def test_healthcheck(client):
@@ -206,6 +213,7 @@ class TestMain:
             "breed": "Британский",
             "birth_date": "2022-04-12",
             "photo": None,
+            "public_token": str(pet.public_token),
         }
 
     def test_empty_list(self, api):
@@ -274,6 +282,18 @@ class TestMain:
         assert pet.name == "Барсик"
 
 
+def test_public_tokens_are_unique_and_stable(owner):
+    first = Pet.objects.create(owner=owner, name="Первый")
+    second = Pet.objects.create(owner=owner, name="Второй")
+    token = first.public_token
+
+    assert token and second.public_token and token != second.public_token
+    first.name = "Новое имя"
+    first.save()
+    first.refresh_from_db()
+    assert first.public_token == token
+
+
 # ---------- История и напоминания ----------
 
 
@@ -297,6 +317,9 @@ class TestHistory:
             "title": "Плановая вакцинация",
             "date": "2026-10-17",
             "time": None,
+            "clinic": "",
+            "doctor": "",
+            "dosage": "",
             "note": "",
             "vet_conclusion": "Здоров",
             "next_date": "2027-10-17",
@@ -331,6 +354,50 @@ class TestHistory:
         )
         assert response.status_code == 201
         assert response.json()["type"] == "Другое" and response.json()["done"] is False
+
+    def test_create_structured_medical_fields(self, api, pet):
+        response = api.post(
+            history_url(pet.id),
+            history_body(
+                pet,
+                type="Визит к ветеринару",
+                title="Осмотр",
+                clinic="Ветклиника «Зелёный кот»",
+                doctor="Анна Смирнова",
+                dosage="",
+                note="Чешется ухо",
+                vet_conclusion="Взяли соскоб, назначили капли",
+            ),
+        )
+        assert response.status_code == 201
+        data = response.json()
+        assert data["clinic"] == "Ветклиника «Зелёный кот»"
+        assert data["doctor"] == "Анна Смирнова"
+        assert data["note"] == "Чешется ухо"
+        assert data["vet_conclusion"] == "Взяли соскоб, назначили капли"
+
+    def test_update_structured_medical_fields(self, api, pet, record):
+        response = api.put(
+            history_url(pet.id),
+            {
+                "id": record.id,
+                "type": "Препарат",
+                "title": "Капли",
+                "date": "2026-10-17",
+                "clinic": "",
+                "doctor": "",
+                "dosage": "2 капли 2 раза в день",
+                "note": "Отит",
+                "vet_conclusion": "Стало лучше",
+                "done": True,
+            },
+        )
+        assert response.status_code == 200
+        record.refresh_from_db()
+        assert record.type == "Препарат"
+        assert record.dosage == "2 капли 2 раза в день"
+        assert record.note == "Отит"
+        assert record.vet_conclusion == "Стало лучше"
 
     def test_create_health_record_done(self, api, pet):
         assert (
@@ -472,6 +539,109 @@ class TestHistory:
 
     def test_delete_with_garbage_id_is_not_500(self, api, pet):
         assert api.delete(f"{history_url(pet.id)}?id=abc").status_code in (400, 404)
+
+
+# ---------- Публичный QR-паспорт ----------
+
+
+class TestPetPassport:
+    @pytest.fixture
+    def medical_history(self, pet):
+        visit = History.objects.create(
+            pet=pet,
+            type="Визит к ветеринару",
+            title="Осмотр уха",
+            date=date(2026, 11, 5),
+            clinic="Ветклиника «Зелёный кот»",
+            doctor="Анна Смирнова",
+            note="Питомец чешет правое ухо.",
+            vet_conclusion="Взяли соскоб, назначили капли.",
+            next_date=date(2026, 12, 5),
+            done=True,
+        )
+        medicine = History.objects.create(
+            pet=pet,
+            type="Препарат",
+            title="Капли для ушей",
+            date=date(2026, 11, 5),
+            dosage="2 капли 2 раза в день",
+            note="Отит наружного уха.",
+            vet_conclusion="Стало заметно лучше.",
+            done=True,
+        )
+        hidden = History.objects.create(
+            pet=pet,
+            type="Визит к ветеринару",
+            title="Скрытое напоминание",
+            date=date(2027, 1, 1),
+            done=False,
+        )
+        return visit, medicine, hidden
+
+    def test_public_page_shows_safe_medical_data(
+        self, client, pet, card, medical_history
+    ):
+        owner = pet.owner
+        owner.first_name = "Иван"
+        owner.last_name = "Петров"
+        owner.phone = "+7 999 123-45-67"
+        owner.save()
+        card.chronic_conditions = "Хронический гастрит"
+        card.save()
+
+        url = reverse("pet_passport", args=[pet.public_token])
+        response = client.get(url)
+
+        assert response.status_code == 200
+        html = response.content.decode()
+        assert "Барсик" in html
+        assert "Ветклиника «Зелёный кот»" in html
+        assert "Анна Смирнова" in html
+        assert "Питомец чешет правое ухо." in html
+        assert "Взяли соскоб, назначили капли." in html
+        assert "Капли для ушей" in html
+        assert "2 капли 2 раза в день" in html
+        assert "Курица" in html
+        assert "Хронический гастрит" in html
+        assert "Иван Петров" in html
+        assert "+7 999 123-45-67" in html
+        assert "Скрытое напоминание" not in html
+        assert "owner@example.com" not in html
+        assert "<svg" in html
+        assert "noindex" in html
+        assert response["X-Robots-Tag"] == "noindex, nofollow"
+        assert response["Cache-Control"] == "no-store"
+
+    def test_public_page_without_medcard(self, client, pet):
+        response = client.get(reverse("pet_passport", args=[pet.public_token]))
+        html = response.content.decode()
+        assert response.status_code == 200
+        assert "не указаны" in html
+        assert "Телефон не указан." in html
+
+    def test_unknown_token_is_404(self, client):
+        url = reverse("pet_passport", args=[uuid.uuid4()])
+        assert client.get(url).status_code == 404
+
+    def test_qr_endpoint_returns_svg(self, client, pet):
+        response = client.get(reverse("pet_passport_qr", args=[pet.public_token]))
+        assert response.status_code == 200
+        assert response["Content-Type"].startswith("image/svg+xml")
+        assert b"<svg" in response.content
+        assert b"viewBox=" in response.content
+        assert b"shape-rendering=\"crispEdges\"" in response.content
+
+    def test_english_passport(self, client, pet, medical_history):
+        response = Client(HTTP_ACCEPT_LANGUAGE="en").get(
+            reverse("pet_passport", args=[pet.public_token])
+        )
+        html = response.content.decode()
+        assert "Pet passport" in html
+        assert "Owner contact" in html
+        assert "Vet visits" in html
+        assert "Medications" in html
+        assert "Vaccinations and parasite treatments" in html
+        assert "Cat" in html
 
 
 # ---------- Питание ----------
@@ -2077,6 +2247,19 @@ class TestJudgeDemoData:
         user = get_user_model().objects.get(username="judge-иван")
         assert Pet.objects.filter(owner=user).count() == 2
         assert user.tamagochi.name == "Мурзик"
+
+    def test_judge_login_fills_medical_passport_demo(self, anon):
+        judge(anon, "Иван")
+        user = get_user_model().objects.get(username="judge-иван")
+        visit = History.objects.filter(
+            pet__owner=user, type="Визит к ветеринару", done=True
+        ).first()
+        medicine = History.objects.filter(pet__owner=user, type="Препарат").first()
+
+        assert visit and visit.clinic and visit.doctor
+        assert visit.note and visit.vet_conclusion
+        assert medicine and medicine.dosage
+        assert all(pet.public_token for pet in Pet.objects.filter(owner=user))
 
     def test_repeated_login_keeps_account_and_data(self, anon):
         judge(anon, "Иван")

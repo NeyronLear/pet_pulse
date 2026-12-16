@@ -643,6 +643,106 @@ p {
   display: grid;
   place-items: center;
 }
+/* медицинский дневник */
+.medical-section {
+  margin-top: 32px;
+}
+.medical-section .section-head {
+  align-items: flex-start;
+}
+.medical-section .section-head .day-label {
+  margin-top: 0;
+}
+.medical-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 15px;
+  margin-top: 18px;
+}
+.summary-card {
+  padding: 18px;
+}
+.summary-card .eyebrow {
+  display: block;
+  margin-bottom: 8px;
+}
+.summary-card strong {
+  display: block;
+  color: var(--deep);
+  font-size: 17px;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.summary-card small {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.medical-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 15px;
+}
+.medical-card {
+  margin-bottom: 0;
+}
+.medical-card .section-head {
+  margin-bottom: 10px;
+}
+.medical-card h3 {
+  margin: 0 0 8px;
+  font-size: 19px;
+  letter-spacing: -0.4px;
+  overflow-wrap: anywhere;
+}
+.medical-where {
+  color: var(--deep);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.passport-share {
+  border-top: 1px solid var(--line);
+  margin-top: 22px;
+  padding-top: 18px;
+}
+.passport-share-body {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr);
+  align-items: center;
+  gap: 16px;
+}
+.passport-share-body > div {
+  min-width: 0;
+}
+.passport-qr-thumb {
+  display: block;
+  width: 150px;
+  height: auto;
+  aspect-ratio: 1 / 1;
+  object-fit: contain;
+  image-rendering: crisp-edges;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: white;
+}
+.pet-actions {
+  display: grid;
+  gap: 8px;
+}
+@media (max-width: 900px) {
+  .medical-summary {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 560px) {
+  .passport-share-body {
+    grid-template-columns: 1fr;
+    align-items: start;
+  }
+}
 .actions {
   display: flex;
   justify-content: flex-end;
@@ -1231,4 +1331,215 @@ a.account-body {
   display: flex;
   width: fit-content;
   margin: -10px auto 16px;
+}
+
+/* ---------- Публичный QR-паспорт питомца ---------- */
+.passport-body {
+  background: #eef5f0;
+}
+.passport {
+  max-width: 940px;
+  margin: 0 auto;
+  padding: 28px 20px 60px;
+}
+.passport-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  padding: 0 0 22px;
+  border: 0;
+  background: transparent;
+}
+.passport-card {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 28px;
+  padding: 32px;
+}
+.passport-hero {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 22px;
+  align-items: center;
+}
+.passport-photo,
+.passport-avatar {
+  width: 110px;
+  height: 110px;
+  border-radius: 32px;
+  object-fit: cover;
+  font-size: 44px;
+}
+.passport-avatar {
+  display: grid;
+  place-items: center;
+  background: var(--mint);
+  color: var(--green);
+}
+.passport-title h1 {
+  margin: 0 0 6px;
+}
+.passport-qr {
+  width: 150px;
+  text-align: center;
+}
+.passport-qr svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: white;
+}
+.passport-qr small {
+  display: block;
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.4;
+}
+.passport-hint {
+  margin: 24px 0 0;
+  padding: 14px 18px;
+  border-radius: 18px;
+  background: var(--mint);
+  color: var(--deep);
+  font-size: 12px;
+}
+.passport-section {
+  margin-top: 24px;
+  padding-top: 22px;
+  border-top: 1px solid var(--line);
+}
+.passport-section h2 {
+  font-size: 19px;
+}
+.passport-section-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.passport-facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.passport-facts div {
+  padding: 14px;
+  border-radius: 16px;
+  background: var(--paper);
+}
+.passport-facts span {
+  display: block;
+  color: var(--muted);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.passport-facts strong {
+  display: block;
+  margin-top: 5px;
+  font-size: 13px;
+  font-weight: normal;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.passport-entry {
+  margin-top: 10px;
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: white;
+}
+.passport-entry-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+}
+.passport-entry-top strong {
+  overflow-wrap: anywhere;
+}
+.passport-entry p {
+  font-size: 13px;
+}
+.passport-entry .muted {
+  font-size: 12px;
+}
+.passport-phone {
+  color: var(--green);
+  font-weight: bold;
+}
+.passport-footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 26px;
+  padding: 18px 0 0;
+  border-top: 1px solid var(--line);
+  background: transparent;
+  color: var(--muted);
+  font-size: 10px;
+}
+.passport-footer .muted {
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 700px) {
+  .passport {
+    padding: 18px 14px 40px;
+  }
+  .passport-card {
+    padding: 22px 18px;
+    border-radius: 22px;
+  }
+  .passport-hero {
+    grid-template-columns: auto 1fr;
+  }
+  .passport-qr {
+    grid-column: 1 / -1;
+    width: 140px;
+    margin: 0 auto;
+  }
+  .passport-facts {
+    grid-template-columns: 1fr;
+  }
+  .passport-entry-top {
+    flex-direction: column;
+    gap: 2px;
+  }
+  .passport-footer {
+    flex-direction: column;
+  }
+  .passport-footer .muted {
+    text-align: left;
+  }
+}
+@media print {
+  .passport-body {
+    background: white;
+  }
+  .passport {
+    max-width: none;
+    padding: 0;
+  }
+  .passport-card {
+    border: 0;
+    border-radius: 0;
+    padding: 0;
+  }
+  .passport-top .button {
+    display: none;
+  }
+  .passport-entry,
+  .passport-facts div {
+    break-inside: avoid;
+  }
+  a {
+    text-decoration: none;
+  }
 }

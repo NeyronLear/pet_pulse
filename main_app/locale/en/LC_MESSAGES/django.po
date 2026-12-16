@@ -3,71 +3,783 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: PetPulse\n"
-"Language: en\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-16 05:12+0000\n"
 "PO-Revision-Date: 2026-12-15 00:00+0000\n"
 "Last-Translator: PetPulse\n"
 "Language-Team: PetPulse\n"
+"Language: en\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
-msgid "%(pet)s: %(weight)s кг"
-msgstr "%(pet)s: %(weight)s kg"
+#: main_api/demo.py:333
+msgid "Мурзик"
+msgstr "Murzik"
 
+#: main_api/management/commands/generate_vapid_keys.py:16
+msgid "Печатает новую пару VAPID-ключей в формате строк для .env"
+msgstr "Prints a new pair of VAPID keys as lines for .env"
+
+#: main_api/management/commands/generate_vapid_keys.py:31
+msgid "Добавьте строки в .env (на сервере — в CI-переменную APP_ENV_FILE). Если ключи поменять, старые подписки браузеров перестанут работать."
+msgstr "Add the lines to .env (on the server — to the APP_ENV_FILE CI variable). If you change the keys, existing browser subscriptions will stop working."
+
+#: main_api/management/commands/seed_demo.py:16
+msgid "Заполняет аккаунты жюри демо-питомцами, историей, весом и питанием"
+msgstr "Fills judge accounts with demo pets, history, weight and food"
+
+#: main_api/management/commands/seed_demo.py:21
+msgid "Логин аккаунта, который нужно заполнить (по умолчанию — все judge-*)"
+msgstr "Username of the account to fill (by default — all judge-*)"
+
+#: main_api/management/commands/seed_demo.py:26
+msgid "Удалить питомцев аккаунта и заполнить заново"
+msgstr "Delete the account pets and fill again"
+
+#: main_api/management/commands/seed_demo.py:34
+#, python-format
+msgid "Аккаунт %(username)s не найден."
+msgstr "Account %(username)s not found."
+
+#: main_api/management/commands/seed_demo.py:41
+msgid "Аккаунтов жюри пока нет. Укажите --user или войдите через «Вход для жюри»."
+msgstr "No judge accounts yet. Specify --user or sign in via “Judge sign-in”."
+
+#: main_api/management/commands/seed_demo.py:51
+#, python-format
 msgid "%(username)s: данные уже есть — пропуск (--reset, чтобы заменить)."
 msgstr "%(username)s: data already exists — skipping (use --reset to replace)."
 
+#: main_api/management/commands/seed_demo.py:57
+#, python-format
 msgid "%(username)s: питомцев — %(pets)s, замеров веса — %(weights)s, записей здоровья — %(history)s, записей о питании — %(food)s"
 msgstr "%(username)s: pets — %(pets)s, weight measurements — %(weights)s, health records — %(history)s, food records — %(food)s"
 
+#: main_api/management/commands/send_reminders.py:37
+msgid "Сегодня"
+msgstr "Today"
+
+#: main_api/management/commands/send_reminders.py:37
+msgid "Завтра"
+msgstr "Tomorrow"
+
+#: main_api/management/commands/send_reminders.py:45
+#, python-format
 msgid "%(when)s в %(time)s: %(title)s (%(pet)s)"
 msgstr "%(when)s at %(time)s: %(title)s (%(pet)s)"
 
+#: main_api/management/commands/send_reminders.py:47
+#, python-format
 msgid "%(when)s: %(title)s (%(pet)s)"
 msgstr "%(when)s: %(title)s (%(pet)s)"
+
+#: main_api/management/commands/send_reminders.py:51
+#, python-format
+msgid "Завтра повторить: %(title)s (%(pet)s)"
+msgstr "Repeat tomorrow: %(title)s (%(pet)s)"
+
+#: main_api/management/commands/send_reminders.py:58
+msgid "Отправляет push-напоминания о делах на сегодня и завтра"
+msgstr "Sends push reminders about tasks for today and tomorrow"
+
+#: main_api/management/commands/send_reminders.py:64
+msgid "Только показать, что было бы отправлено"
+msgstr "Only show what would be sent"
+
+#: main_api/management/commands/send_reminders.py:69
+msgid "VAPID-ключи не заданы, push выключен."
+msgstr "VAPID keys are not set, push is disabled."
+
+#: main_api/management/commands/send_reminders.py:78
+msgid "PetPulse: напоминание"
+msgstr "PetPulse: reminder"
+
+#: main_api/management/commands/send_reminders.py:80
+#, python-format
+msgid "PetPulse: дел — %(count)s"
+msgstr "PetPulse: tasks — %(count)s"
+
+#: main_api/management/commands/send_reminders.py:88
+#, python-format
+msgid "Пользователей с напоминаниями: %(count)s, отправлено push: %(sent)s"
+msgstr "Users with reminders: %(count)s, push sent: %(sent)s"
+
+#: main_api/models.py:16
+msgid "Логин может содержать только буквы, цифры и символы . + - _."
+msgstr "Username may contain only letters, digits and the characters . + - _."
+
+#: main_api/models.py:29
+msgid "Логин"
+msgstr "Username"
+
+#: main_api/models.py:33
+msgid "Пользователь с таким логином уже существует."
+msgstr "A user with this username already exists."
+
+#: main_api/models.py:36
+msgid "Почта"
+msgstr "Email"
+
+#: main_api/models.py:38
+msgid "Пользователь с такой почтой уже существует."
+msgstr "A user with this email already exists."
+
+#: main_api/models.py:40 main_api/templates/main_api/index.html:56
+msgid "Телефон"
+msgstr "Phone"
+
+#: main_api/models.py:41
+msgid "Аватар"
+msgstr "Avatar"
+
+#: main_api/models.py:44 main_api/templates/main_api/index.html:114
+msgid "Язык интерфейса"
+msgstr "Interface language"
+
+#: main_api/models.py:51 main_api/models.py:249
+msgid "Пользователь"
+msgstr "User"
+
+#: main_api/models.py:52
+msgid "Пользователи"
+msgstr "Users"
+
+#: main_api/models.py:65 main_api/models.py:278
+msgid "Владелец"
+msgstr "Owner"
+
+#: main_api/models.py:67 main_api/models.py:280
+msgid "Имя"
+msgstr "Name"
+
+#: main_api/models.py:68
+msgid "Вид"
+msgstr "Species"
+
+#: main_api/models.py:69
+msgid "Порода"
+msgstr "Breed"
+
+#: main_api/models.py:70
+msgid "Дата рождения"
+msgstr "Date of birth"
+
+#: main_api/models.py:71
+msgid "Фото"
+msgstr "Photo"
+
+#: main_api/models.py:75
+msgid "Токен публичного паспорта"
+msgstr "Public passport token"
+
+#: main_api/models.py:85 main_api/models.py:99 main_api/models.py:128
+#: main_api/models.py:164 main_api/models.py:212
+msgid "Питомец"
+msgstr "Pet"
+
+#: main_api/models.py:86
+msgid "Питомцы"
+msgstr "Pets"
+
+#: main_api/models.py:102 main_api/models.py:130
+msgid "Вес, кг"
+msgstr "Weight, kg"
+
+#: main_api/models.py:108 main_api/templates/main_api/passport.html:70
+msgid "Аллергии"
+msgstr "Allergies"
+
+#: main_api/models.py:109 main_api/templates/main_api/passport.html:74
+msgid "Хронические заболевания"
+msgstr "Chronic conditions"
+
+#: main_api/models.py:110 main_api/models.py:229
+msgid "Заметки"
+msgstr "Notes"
+
+#: main_api/models.py:114
+msgid "Медкарта"
+msgstr "Medical card"
+
+#: main_api/models.py:115
+msgid "Медкарты"
+msgstr "Medical cards"
+
+#: main_api/models.py:118
+#, python-format
+msgid "Медкарта: %(pet)s"
+msgstr "Medical card: %(pet)s"
+
+#: main_api/models.py:131
+msgid "Дата замера"
+msgstr "Measurement date"
+
+#: main_api/models.py:136
+msgid "Замер веса"
+msgstr "Weight measurement"
+
+#: main_api/models.py:137
+msgid "Замеры веса"
+msgstr "Weight measurements"
+
+#: main_api/models.py:140
+#, python-format
+msgid "%(pet)s: %(weight)s кг"
+msgstr "%(pet)s: %(weight)s kg"
+
+#: main_api/models.py:152
+msgid "Вакцинация"
+msgstr "Vaccination"
+
+#: main_api/models.py:153
+msgid "Обработка от паразитов"
+msgstr "Parasite treatment"
+
+#: main_api/models.py:154
+msgid "Визит к ветеринару"
+msgstr "Vet visit"
+
+#: main_api/models.py:155
+msgid "Измерение"
+msgstr "Measurement"
+
+#: main_api/models.py:156
+msgid "Препарат"
+msgstr "Medication"
+
+#: main_api/models.py:157
+msgid "Другое"
+msgstr "Other"
+
+#: main_api/models.py:167 main_api/models.py:282
+msgid "Тип"
+msgstr "Type"
+
+#: main_api/models.py:172
+msgid "Название"
+msgstr "Title"
+
+#: main_api/models.py:173 main_api/models.py:215
+msgid "Дата"
+msgstr "Date"
+
+#: main_api/models.py:174
+msgid "Время"
+msgstr "Time"
+
+#: main_api/models.py:177
+msgid "Клиника"
+msgstr "Clinic"
+
+#: main_api/models.py:178
+msgid "Врач"
+msgstr "Vet"
+
+#: main_api/models.py:179
+msgid "Дозировка / схема"
+msgstr "Dosage / schedule"
+
+#: main_api/models.py:180
+msgid "Повод обращения и наблюдения"
+msgstr "Reason and observations"
+
+#: main_api/models.py:181
+msgid "Что сделано и заключение"
+msgstr "What was done and conclusion"
+
+#: main_api/models.py:182
+msgid "Следующая дата"
+msgstr "Next date"
+
+#: main_api/models.py:183
+msgid "Выполнено"
+msgstr "Done"
+
+#: main_api/models.py:188
+msgid "Запись истории"
+msgstr "History entry"
+
+#: main_api/models.py:189
+msgid "История"
+msgstr "History"
+
+#: main_api/models.py:199
+msgid "Наблюдать"
+msgstr "Observe"
+
+#: main_api/models.py:200
+msgid "Подошло"
+msgstr "Suits"
+
+#: main_api/models.py:201
+msgid "Не подошло"
+msgstr "Did not suit"
+
+#: main_api/models.py:204
+msgid "Понравилось"
+msgstr "Liked"
+
+#: main_api/models.py:205
+msgid "Не понравилось"
+msgstr "Disliked"
+
+#: main_api/models.py:214
+msgid "Название корма"
+msgstr "Food name"
+
+#: main_api/models.py:217
+msgid "Предпочтение"
+msgstr "Preference"
+
+#: main_api/models.py:223
+msgid "Переносимость"
+msgstr "Tolerance"
+
+#: main_api/models.py:228
+msgid "Нежелательные реакции"
+msgstr "Adverse reactions"
+
+#: main_api/models.py:234
+msgid "Корм"
+msgstr "Food"
+
+#: main_api/models.py:235 main_api/templates/main_api/index.html:91
+msgid "Питание"
+msgstr "Nutrition"
+
+#: main_api/models.py:252
+msgid "Адрес подписки"
+msgstr "Subscription endpoint"
+
+#: main_api/models.py:253
+msgid "Ключ p256dh"
+msgstr "p256dh key"
+
+#: main_api/models.py:254
+msgid "Ключ auth"
+msgstr "auth key"
+
+#: main_api/models.py:258
+msgid "Push-подписка"
+msgstr "Push subscription"
+
+#: main_api/models.py:259
+msgid "Push-подписки"
+msgstr "Push subscriptions"
+
+#: main_api/models.py:270
+msgid "Собака"
+msgstr "Dog"
+
+#: main_api/models.py:271
+msgid "Кот"
+msgstr "Cat"
+
+#: main_api/models.py:288 main_api/models.py:289
+msgid "Тамагочи"
+msgstr "Tamagotchi"
+
+#: main_api/templates/main_api/index.html:23
+#: main_api/templates/main_api/index.html:145
+msgid "Закрыть окно"
+msgstr "Close window"
+
+#: main_api/templates/main_api/index.html:23
+#: main_api/templates/main_api/index.html:146
+#: main_api/templates/main_api/index.html:178
+#: main_api/templates/main_api/index.html:200
+msgid "Закрыть"
+msgstr "Close"
+
+#: main_api/templates/main_api/index.html:25
+#: main_api/templates/main_api/index.html:86
+msgid "Профессионально. Бережно. С любовью."
+msgstr "Professional. Gentle. With love."
+
+#: main_api/templates/main_api/index.html:27
+msgid "Вход"
+msgstr "Sign in"
+
+#: main_api/templates/main_api/index.html:28
+msgid "Регистрация"
+msgstr "Sign up"
+
+#: main_api/templates/main_api/index.html:32
+msgid "С возвращением"
+msgstr "Welcome back"
+
+#: main_api/templates/main_api/index.html:34
+msgid "Логин или почта *"
+msgstr "Username or email *"
+
+#: main_api/templates/main_api/index.html:38
+#: main_api/templates/main_api/index.html:60
+msgid "Пароль *"
+msgstr "Password *"
+
+#: main_api/templates/main_api/index.html:42
+msgid "Войти"
+msgstr "Sign in"
+
+#: main_api/templates/main_api/index.html:46
+msgid "Создать аккаунт"
+msgstr "Create account"
+
+#: main_api/templates/main_api/index.html:48
+msgid "Логин *"
+msgstr "Username *"
+
+#: main_api/templates/main_api/index.html:52
+msgid "Почта *"
+msgstr "Email *"
+
+#: main_api/templates/main_api/index.html:64
+msgid "Повторите пароль *"
+msgstr "Repeat password *"
+
+#: main_api/templates/main_api/index.html:68
+msgid "Зарегистрироваться"
+msgstr "Create account"
+
+#: main_api/templates/main_api/index.html:72
+#: main_api/templates/main_api/index.html:81
+msgid "Вход для жюри"
+msgstr "Judge sign-in"
+
+#: main_api/templates/main_api/index.html:74
+msgid "Ваше имя *"
+msgstr "Your name *"
+
+#: main_api/templates/main_api/index.html:78
+msgid "Войти как жюри"
+msgstr "Sign in as judge"
+
+#: main_api/templates/main_api/index.html:87
+msgid "Основная навигация"
+msgstr "Main navigation"
+
+#: main_api/templates/main_api/index.html:88
+msgid "Главная"
+msgstr "Home"
+
+#: main_api/templates/main_api/index.html:89
+msgid "Мои питомцы"
+msgstr "My pets"
+
+#: main_api/templates/main_api/index.html:90
+msgid "Здоровье"
+msgstr "Health"
+
+#: main_api/templates/main_api/index.html:92
+msgid "Напоминания"
+msgstr "Reminders"
+
+#: main_api/templates/main_api/index.html:95
+msgid "Маленькие шаги."
+msgstr "Small steps."
+
+#: main_api/templates/main_api/index.html:95
+msgid "Большая забота."
+msgstr "Big care."
+
+#: main_api/templates/main_api/index.html:96
+msgid "Всё важное о любимцах в одном спокойном месте."
+msgstr "Everything important about your pets in one calm place."
+
+#: main_api/templates/main_api/index.html:102
+msgid "Админка"
+msgstr "Admin"
+
+#: main_api/templates/main_api/index.html:105
+msgid "Открыть профиль"
+msgstr "Open profile"
+
+#: main_api/templates/main_api/index.html:113
+#: main_api/templates/main_api/passport.html:187
+msgid "С заботой о тех, кто рядом"
+msgstr "With care for those close to us"
+
+#: main_api/templates/main_api/index.html:138
+msgid "Новая запись"
+msgstr "New entry"
+
+#: main_api/templates/main_api/index.html:157
+msgid "Отмена"
+msgstr "Cancel"
+
+#: main_api/templates/main_api/index.html:161
+msgid "Сохранить"
+msgstr "Save"
+
+#: main_api/templates/main_api/index.html:169
+msgid "ВЕС"
+msgstr "WEIGHT"
+
+#: main_api/templates/main_api/index.html:170
+msgid "Динамика веса"
+msgstr "Weight trend"
+
+#: main_api/templates/main_api/index.html:177
+msgid "Закрыть график"
+msgstr "Close chart"
+
+#: main_api/templates/main_api/index.html:194
+msgid "Экскурсия"
+msgstr "Tour"
+
+#: main_api/templates/main_api/index.html:199
+msgid "Закрыть экскурсию"
+msgstr "Close tour"
+
+#: main_api/templates/main_api/index.html:206
+msgid "Назад"
+msgstr "Back"
+
+#: main_api/templates/main_api/index.html:207
+msgid "Далее"
+msgstr "Next"
+
+#: main_api/templates/main_api/passport.html:3
+msgid "не указаны"
+msgstr "not specified"
+
+#: main_api/templates/main_api/passport.html:10
+msgid "Паспорт питомца"
+msgstr "Pet passport"
+
+#: main_api/templates/main_api/passport.html:21
+msgid "Распечатать"
+msgstr "Print"
+
+#: main_api/templates/main_api/passport.html:33
+msgid "МЕДИЦИНСКИЙ ПАСПОРТ"
+msgstr "MEDICAL PASSPORT"
+
+#: main_api/templates/main_api/passport.html:40
+msgid "Дата рождения:"
+msgstr "Date of birth:"
+
+#: main_api/templates/main_api/passport.html:46
+msgid "Отсканируйте, чтобы открыть паспорт"
+msgstr "Scan to open the passport"
+
+#: main_api/templates/main_api/passport.html:51
+msgid "Если вы нашли питомца, свяжитесь с владельцем по контактам ниже."
+msgstr "If you found this pet, contact the owner using the details below."
+
+#: main_api/templates/main_api/passport.html:55
+msgid "Контакт владельца"
+msgstr "Owner contact"
+
+#: main_api/templates/main_api/passport.html:62
+msgid "Телефон не указан."
+msgstr "No phone number provided."
+
+#: main_api/templates/main_api/passport.html:67
+msgid "Важное о здоровье"
+msgstr "Health essentials"
+
+#: main_api/templates/main_api/passport.html:78
+msgid "Вес"
+msgstr "Weight"
+
+#: main_api/templates/main_api/passport.html:81
+msgid "кг"
+msgstr "kg"
+
+#: main_api/templates/main_api/passport.html:83
+msgid "не указан"
+msgstr "not specified"
+
+#: main_api/templates/main_api/passport.html:92
+msgid "Визиты в клинику"
+msgstr "Vet visits"
+
+#: main_api/templates/main_api/passport.html:111
+msgid "Почему обращались:"
+msgstr "Why you went:"
+
+#: main_api/templates/main_api/passport.html:114
+#: main_api/templates/main_api/passport.html:173
+msgid "Что сделали:"
+msgstr "What was done:"
+
+#: main_api/templates/main_api/passport.html:118
+msgid "Следующий визит:"
+msgstr "Next visit:"
+
+#: main_api/templates/main_api/passport.html:123
+msgid "Пока нет записей о визитах."
+msgstr "No clinic visits yet."
+
+#: main_api/templates/main_api/passport.html:129
+msgid "Препараты"
+msgstr "Medications"
+
+#: main_api/templates/main_api/passport.html:140
+msgid "Дозировка / схема:"
+msgstr "Dosage / schedule:"
+
+#: main_api/templates/main_api/passport.html:144
+msgid "Зачем назначен:"
+msgstr "Why prescribed:"
+
+#: main_api/templates/main_api/passport.html:147
+msgid "Результат:"
+msgstr "Result:"
+
+#: main_api/templates/main_api/passport.html:151
+msgid "Курс до:"
+msgstr "Course until:"
+
+#: main_api/templates/main_api/passport.html:156
+msgid "Пока нет записей о препаратах."
+msgstr "No medication records yet."
+
+#: main_api/templates/main_api/passport.html:162
+msgid "Вакцинации и обработки"
+msgstr "Vaccinations and parasite treatments"
+
+#: main_api/templates/main_api/passport.html:177
+msgid "Следующая дата:"
+msgstr "Next date:"
+
+#: main_api/templates/main_api/passport.html:182
+msgid "Пока нет записей о вакцинациях и обработках."
+msgstr "No vaccination or parasite treatment records yet."
+
+#: main_api/views.py:122
+msgid "Требуется вход."
+msgstr "Sign-in required."
+
+#: main_api/views.py:263 main_api/views.py:285 main_api/views.py:371
+#: main_api/views.py:408 main_api/views.py:435 main_api/views.py:480
+#: main_api/views.py:513 main_api/views.py:543 main_api/views.py:580
+#: main_api/views.py:610 main_api/views.py:664 main_api/views.py:690
+#: main_api/views.py:825 main_api/views.py:846 main_api/views.py:886
+#: main_api/views.py:911 main_api/views.py:958 main_api/views.py:973
+#: main_api/views.py:1016 main_api/views.py:1038
+msgid "Некорректный JSON."
+msgstr "Invalid JSON."
+
+#: main_api/views.py:267 main_api/views.py:290
+msgid "Имя питомца обязательно."
+msgstr "Pet name is required."
+
+#: main_api/views.py:278 main_api/views.py:298 main_api/views.py:838
+#: main_api/views.py:857 main_api/views.py:903 main_api/views.py:922
+msgid "Неверный формат даты."
+msgstr "Invalid date format."
+
+#: main_api/views.py:312
+msgid "Выберите фото."
+msgstr "Choose a photo."
+
+#: main_api/views.py:313
+msgid "Файл не похож на изображение."
+msgstr "The file does not look like an image."
+
+#: main_api/views.py:320
+msgid "Фото должно быть не больше 5 МБ."
+msgstr "The photo must not exceed 5 MB."
+
+#: main_api/views.py:377
+msgid "Логин, почта и пароль обязательны."
+msgstr "Username, email and password are required."
+
+#: main_api/views.py:419
+msgid "Неверный логин или пароль."
+msgstr "Invalid username or password."
+
+#: main_api/views.py:431
+msgid "Вход для жюри отключён."
+msgstr "Judge sign-in is disabled."
+
+#: main_api/views.py:440
+msgid "Введите имя (до 50 символов)."
+msgstr "Enter a name (up to 50 characters)."
+
+#: main_api/views.py:455
+msgid "Это имя занято, введите другое."
+msgstr "That name is taken, enter another one."
+
+#: main_api/views.py:483
+msgid "Язык не поддерживается."
+msgstr "Language is not supported."
+
+#: main_api/views.py:518
+msgid "Логин и почта обязательны."
+msgstr "Username and email are required."
+
+#: main_api/views.py:549
+msgid "Текущий пароль указан неверно."
+msgstr "Current password is incorrect."
+
+#: main_api/views.py:551
+msgid "Новый пароль обязателен."
+msgstr "New password is required."
+
+#: main_api/views.py:584 main_api/views.py:616 main_api/views.py:890
+#: main_api/views.py:917
+msgid "Название и дата обязательны."
+msgstr "Title and date are required."
+
+#: main_api/views.py:602 main_api/views.py:623
+msgid "Неверный формат даты или времени."
+msgstr "Invalid date or time format."
+
+#: main_api/views.py:638 main_api/views.py:712 main_api/views.py:864
+#: main_api/views.py:934
+msgid "Не передан id записи."
+msgstr "Entry id was not provided."
+
+#: main_api/views.py:656
+msgid "Медкарта не найдена."
+msgstr "Medical card not found."
+
+#: main_api/views.py:667
+msgid "Медкарта уже существует, используйте обновление."
+msgstr "Medical card already exists, use update."
+
+#: main_api/views.py:671 main_api/views.py:695 main_api/views.py:830
+#: main_api/views.py:852
+msgid "Вес не может быть отрицательным."
+msgstr "Weight cannot be negative."
+
+#: main_api/views.py:828
+msgid "Дата и вес обязательны."
+msgstr "Date and weight are required."
+
+#: main_api/views.py:850
+msgid "Вес обязателен."
+msgstr "Weight is required."
+
+#: main_api/views.py:951
+msgid "Тамагочи не найден."
+msgstr "Tamagotchi not found."
+
+#: main_api/views.py:961
+msgid "Тамагочи уже существует, используйте обновление."
+msgstr "Tamagotchi already exists, use update."
+
+#: main_api/views.py:965 main_api/views.py:978
+msgid "Имя тамагочи обязательно."
+msgstr "Tamagotchi name is required."
+
+#: main_api/views.py:1021
+msgid "Неполные данные подписки."
+msgstr "Incomplete subscription data."
+
+# Demo data is translated at runtime via gettext(), so these msgids are not
+# discovered by makemessages. Keep them when regenerating this catalog.
 
 msgid "Perfect Fit мокрый корм"
 msgstr "Perfect Fit wet food"
 
-msgid "PetPulse: дел — %(count)s"
-msgstr "PetPulse: tasks — %(count)s"
-
-msgid "PetPulse: напоминание"
-msgstr "PetPulse: reminder"
-
-msgid "Push-подписка"
-msgstr "Push subscription"
-
-msgid "Push-подписки"
-msgstr "Push subscriptions"
-
-msgid "VAPID-ключи не заданы, push выключен."
-msgstr "VAPID keys are not set, push is disabled."
-
-msgid "Аватар"
-msgstr "Avatar"
-
-msgid "Админка"
-msgstr "Admin"
-
-msgid "Адрес подписки"
-msgstr "Subscription endpoint"
-
-msgid "Аккаунт %(username)s не найден."
-msgstr "Account %(username)s not found."
-
-msgid "Аккаунтов жюри пока нет. Укажите --user или войдите через «Вход для жюри»."
-msgstr "No judge accounts yet. Specify --user or sign in via “Judge sign-in”."
-
-msgid "Аллергии"
-msgstr "Allergies"
-
 msgid "Барсик"
 msgstr "Barsik"
-
-msgid "Большая забота."
-msgstr "Big care."
 
 msgid "Больше не давать."
 msgstr "Do not give again."
@@ -78,18 +790,6 @@ msgstr "British Shorthair"
 msgid "Бублик"
 msgstr "Bublik"
 
-msgid "ВЕС"
-msgstr "WEIGHT"
-
-msgid "Вакцинация"
-msgstr "Vaccination"
-
-msgid "Ваше имя *"
-msgstr "Your name *"
-
-msgid "Введите имя (до 50 символов)."
-msgstr "Enter a name (up to 50 characters)."
-
 msgid "Вес 12,5 кг."
 msgstr "Weight 12.5 kg."
 
@@ -99,83 +799,17 @@ msgstr "Weight 6.4 kg."
 msgid "Вес 6,7 кг."
 msgstr "Weight 6.7 kg."
 
-msgid "Вес не может быть отрицательным."
-msgstr "Weight cannot be negative."
-
-msgid "Вес обязателен."
-msgstr "Weight is required."
-
-msgid "Вес, кг"
-msgstr "Weight, kg"
-
 msgid "Взять медкарту и результаты анализов."
 msgstr "Bring the medical card and test results."
-
-msgid "Вид"
-msgstr "Species"
-
-msgid "Визит к ветеринару"
-msgstr "Vet visit"
 
 msgid "Витамины для шерсти"
 msgstr "Coat vitamins"
 
-msgid "Владелец"
-msgstr "Owner"
-
-msgid "Войти"
-msgstr "Sign in"
-
-msgid "Войти как жюри"
-msgstr "Sign in as judge"
-
-msgid "Время"
-msgstr "Time"
-
-msgid "Всё важное о любимцах в одном спокойном месте."
-msgstr "Everything important about your pets in one calm place."
-
-msgid "Вход"
-msgstr "Sign in"
-
-msgid "Вход для жюри"
-msgstr "Judge sign-in"
-
-msgid "Вход для жюри отключён."
-msgstr "Judge sign-in is disabled."
-
-msgid "Выберите фото."
-msgstr "Choose a photo."
-
-msgid "Выполнено"
-msgstr "Done"
-
-msgid "Главная"
-msgstr "Home"
-
 msgid "Говяжьи субпродукты"
 msgstr "Beef offal"
 
-msgid "Далее"
-msgstr "Next"
-
-msgid "Дата"
-msgstr "Date"
-
-msgid "Дата замера"
-msgstr "Measurement date"
-
-msgid "Дата и вес обязательны."
-msgstr "Date and weight are required."
-
-msgid "Дата рождения"
-msgstr "Date of birth"
-
 msgid "Две прогулки в день, не меньше 40 минут каждая."
 msgstr "Two walks a day, at least 40 minutes each."
-
-msgid "Динамика веса"
-msgstr "Weight trend"
 
 msgid "Дисплазия 1 степени, операция пока не нужна."
 msgstr "Grade 1 dysplasia, surgery not needed yet."
@@ -183,59 +817,14 @@ msgstr "Grade 1 dysplasia, surgery not needed yet."
 msgid "Дисплазия тазобедренного сустава, 1 степень"
 msgstr "Hip dysplasia, grade 1"
 
-msgid "Добавьте строки в .env (на сервере — в CI-переменную APP_ENV_FILE). Если ключи поменять, старые подписки браузеров перестанут работать."
-msgstr "Add the lines to .env (on the server — to the APP_ENV_FILE CI variable). If you change the keys, existing browser subscriptions will stop working."
-
-msgid "Другое"
-msgstr "Other"
-
 msgid "Ест неохотно."
 msgstr "Eats reluctantly."
 
 msgid "Забота, которую чувствует каждый хвостик"
 msgstr "Care that every little tail can feel"
 
-msgid "Завтра"
-msgstr "Tomorrow"
-
-msgid "Завтра повторить: %(title)s (%(pet)s)"
-msgstr "Repeat tomorrow: %(title)s (%(pet)s)"
-
 msgid "Заключение ветеринара"
 msgstr "Vet conclusion"
-
-msgid "Закрыть"
-msgstr "Close"
-
-msgid "Закрыть график"
-msgstr "Close chart"
-
-msgid "Закрыть окно"
-msgstr "Close window"
-
-msgid "Закрыть экскурсию"
-msgstr "Close tour"
-
-msgid "Замер веса"
-msgstr "Weight measurement"
-
-msgid "Замеры веса"
-msgstr "Weight measurements"
-
-msgid "Заметки"
-msgstr "Notes"
-
-msgid "Запись истории"
-msgstr "History entry"
-
-msgid "Заполняет аккаунты жюри демо-питомцами, историей, весом и питанием"
-msgstr "Fills judge accounts with demo pets, history, weight and food"
-
-msgid "Зарегистрироваться"
-msgstr "Create account"
-
-msgid "Здоровье"
-msgstr "Health"
 
 msgid "Зубы в порядке, рекомендована диета."
 msgstr "Teeth are fine, diet recommended."
@@ -243,29 +832,8 @@ msgstr "Teeth are fine, diet recommended."
 msgid "Зуд и покраснение кожи"
 msgstr "Itching and skin redness"
 
-msgid "Измерение"
-msgstr "Measurement"
-
-msgid "Имя"
-msgstr "Name"
-
-msgid "Имя питомца обязательно."
-msgstr "Pet name is required."
-
-msgid "Имя тамагочи обязательно."
-msgstr "Tamagotchi name is required."
-
 msgid "Исключить говядину из рациона."
 msgstr "Exclude beef from the diet."
-
-msgid "История"
-msgstr "History"
-
-msgid "Ключ auth"
-msgstr "auth key"
-
-msgid "Ключ p256dh"
-msgstr "p256dh key"
 
 msgid "Комплексная вакцинация"
 msgstr "Comprehensive vaccination"
@@ -276,12 +844,6 @@ msgstr "Follow-up weighing"
 msgid "Корги"
 msgstr "Corgi"
 
-msgid "Корм"
-msgstr "Food"
-
-msgid "Кот"
-msgstr "Cat"
-
 msgid "Курица"
 msgstr "Chicken"
 
@@ -291,110 +853,11 @@ msgstr "Chicken, chicken egg"
 msgid "Курс 2 месяца."
 msgstr "2-month course."
 
-msgid "Курс 30 дней."
-msgstr "30-day course."
-
-msgid "Логин"
-msgstr "Username"
-
-msgid "Логин *"
-msgstr "Username *"
-
-msgid "Логин аккаунта, который нужно заполнить (по умолчанию — все judge-*)"
-msgstr "Username of the account to fill (by default — all judge-*)"
-
-msgid "Логин и почта обязательны."
-msgstr "Username and email are required."
-
-msgid "Логин или почта *"
-msgstr "Username or email *"
-
-msgid "Логин может содержать только буквы, цифры и символы . + - _."
-msgstr "Username may contain only letters, digits and the characters . + - _."
-
-msgid "Логин, почта и пароль обязательны."
-msgstr "Username, email and password are required."
-
 msgid "Лосось с рисом"
 msgstr "Salmon with rice"
 
-msgid "Маленькие шаги."
-msgstr "Small steps."
-
-msgid "Медкарта"
-msgstr "Medical card"
-
-msgid "Медкарта не найдена."
-msgstr "Medical card not found."
-
-msgid "Медкарта уже существует, используйте обновление."
-msgstr "Medical card already exists, use update."
-
-msgid "Медкарта: %(pet)s"
-msgstr "Medical card: %(pet)s"
-
-msgid "Медкарты"
-msgstr "Medical cards"
-
-msgid "Мои питомцы"
-msgstr "My pets"
-
-msgid "Мурзик"
-msgstr "Murzik"
-
-msgid "Наблюдать"
-msgstr "Observe"
-
 msgid "Наблюдения и заметки"
 msgstr "Observations and notes"
-
-msgid "Назад"
-msgstr "Back"
-
-msgid "Название"
-msgstr "Title"
-
-msgid "Название и дата обязательны."
-msgstr "Title and date are required."
-
-msgid "Название корма"
-msgstr "Food name"
-
-msgid "Напоминания"
-msgstr "Reminders"
-
-msgid "Не передан id записи."
-msgstr "Entry id was not provided."
-
-msgid "Не подошло"
-msgstr "Did not suit"
-
-msgid "Не понравилось"
-msgstr "Disliked"
-
-msgid "Неверный логин или пароль."
-msgstr "Invalid username or password."
-
-msgid "Неверный формат даты или времени."
-msgstr "Invalid date or time format."
-
-msgid "Неверный формат даты."
-msgstr "Invalid date format."
-
-msgid "Нежелательные реакции"
-msgstr "Adverse reactions"
-
-msgid "Некорректный JSON."
-msgstr "Invalid JSON."
-
-msgid "Неполные данные подписки."
-msgstr "Incomplete subscription data."
-
-msgid "Новая запись"
-msgstr "New entry"
-
-msgid "Новый пароль обязателен."
-msgstr "New password is required."
 
 msgid "Обработка"
 msgstr "Treatment"
@@ -408,14 +871,8 @@ msgstr "Deworming"
 msgid "Обработка от клещей"
 msgstr "Tick treatment"
 
-msgid "Обработка от паразитов"
-msgstr "Parasite treatment"
-
 msgid "Осмотр ортопеда"
 msgstr "Orthopedic check-up"
-
-msgid "Основная навигация"
-msgstr "Main navigation"
 
 msgid "Основной рацион."
 msgstr "Staple diet."
@@ -423,80 +880,14 @@ msgstr "Staple diet."
 msgid "Отварная курица"
 msgstr "Boiled chicken"
 
-msgid "Открыть профиль"
-msgstr "Open profile"
-
-msgid "Отмена"
-msgstr "Cancel"
-
-msgid "Отправляет push-напоминания о делах на сегодня и завтра"
-msgstr "Sends push reminders about tasks for today and tomorrow"
-
-msgid "Пароль *"
-msgstr "Password *"
-
 msgid "Паштет из индейки"
 msgstr "Turkey pâté"
-
-msgid "Переносимость"
-msgstr "Tolerance"
-
-msgid "Печатает новую пару VAPID-ключей в формате строк для .env"
-msgstr "Prints a new pair of VAPID keys as lines for .env"
-
-msgid "Питание"
-msgstr "Nutrition"
-
-msgid "Питомец"
-msgstr "Pet"
-
-msgid "Питомцы"
-msgstr "Pets"
 
 msgid "Плановый осмотр"
 msgstr "Routine check-up"
 
-msgid "Повторите пароль *"
-msgstr "Repeat password *"
-
-msgid "Подошло"
-msgstr "Suits"
-
 msgid "Подходит для кастрированных котов."
 msgstr "Suitable for neutered cats."
-
-msgid "Пользователей с напоминаниями: %(count)s, отправлено push: %(sent)s"
-msgstr "Users with reminders: %(count)s, push sent: %(sent)s"
-
-msgid "Пользователи"
-msgstr "Users"
-
-msgid "Пользователь"
-msgstr "User"
-
-msgid "Пользователь с таким логином уже существует."
-msgstr "A user with this username already exists."
-
-msgid "Пользователь с такой почтой уже существует."
-msgstr "A user with this email already exists."
-
-msgid "Понравилось"
-msgstr "Liked"
-
-msgid "Порода"
-msgstr "Breed"
-
-msgid "Почта"
-msgstr "Email"
-
-msgid "Почта *"
-msgstr "Email *"
-
-msgid "Предпочтение"
-msgstr "Preference"
-
-msgid "Препарат"
-msgstr "Medication"
 
 msgid "Прививка от бешенства"
 msgstr "Rabies vaccination"
@@ -507,29 +898,14 @@ msgstr "Leptospirosis vaccination"
 msgid "Прививка перенесена хорошо."
 msgstr "The vaccination was well tolerated."
 
-msgid "Профессионально. Бережно. С любовью."
-msgstr "Professional. Gentle. With love."
-
 msgid "Расстройство пищеварения"
 msgstr "Digestive upset"
 
 msgid "Ревакцинация"
 msgstr "Booster vaccination"
 
-msgid "Регистрация"
-msgstr "Sign up"
-
 msgid "Рекомендованы плавание и нескользкие покрытия."
 msgstr "Swimming and non-slip flooring recommended."
-
-msgid "С возвращением"
-msgstr "Welcome back"
-
-msgid "С заботой о тех, кто рядом"
-msgstr "With care for those close to us"
-
-msgid "Сегодня"
-msgstr "Today"
 
 msgid "Склонность к набору веса: следим за порциями."
 msgstr "Prone to weight gain: watch portion sizes."
@@ -537,75 +913,44 @@ msgstr "Prone to weight gain: watch portion sizes."
 msgid "Следим за реакцией."
 msgstr "Monitoring the reaction."
 
-msgid "Следующая дата"
-msgstr "Next date"
-
-msgid "Собака"
-msgstr "Dog"
-
-msgid "Создать аккаунт"
-msgstr "Create account"
-
-msgid "Сохранить"
-msgstr "Save"
-
 msgid "Стрижка когтей"
 msgstr "Nail trimming"
-
-msgid "Тамагочи"
-msgstr "Tamagotchi"
-
-msgid "Тамагочи не найден."
-msgstr "Tamagotchi not found."
-
-msgid "Тамагочи уже существует, используйте обновление."
-msgstr "Tamagotchi already exists, use update."
-
-msgid "Текущий пароль указан неверно."
-msgstr "Current password is incorrect."
-
-msgid "Телефон"
-msgstr "Phone"
-
-msgid "Тип"
-msgstr "Type"
-
-msgid "Только показать, что было бы отправлено"
-msgstr "Only show what would be sent"
-
-msgid "Требуется вход."
-msgstr "Sign-in required."
-
-msgid "Удалить питомцев аккаунта и заполнить заново"
-msgstr "Delete the account pets and fill again"
-
-msgid "Файл не похож на изображение."
-msgstr "The file does not look like an image."
-
-msgid "Фото"
-msgstr "Photo"
-
-msgid "Фото должно быть не больше 5 МБ."
-msgstr "The photo must not exceed 5 MB."
 
 msgid "Хондропротекторы"
 msgstr "Chondroprotectors"
 
-msgid "Хронические заболевания"
-msgstr "Chronic conditions"
-
 msgid "Хронический гастрит"
 msgstr "Chronic gastritis"
 
-msgid "Экскурсия"
-msgstr "Tour"
+msgid "Ветклиника «Зелёный кот»"
+msgstr "Green Cat Veterinary Clinic"
 
-msgid "Это имя занято, введите другое."
-msgstr "That name is taken, enter another one."
+msgid "Анна Смирнова"
+msgstr "Anna Smirnova"
 
-msgid "Язык интерфейса"
-msgstr "Interface language"
+msgid "1 таблетка в день, 30 дней"
+msgstr "1 tablet a day for 30 days"
 
-msgid "Язык не поддерживается."
-msgstr "Language is not supported."
+msgid "Курс для блеска шерсти."
+msgstr "A course for a shiny coat."
 
+msgid "Шерсть стала мягче, побочных эффектов нет."
+msgstr "The coat became softer; no side effects."
+
+msgid "Клиника «Добрый доктор»"
+msgstr "Good Doctor Clinic"
+
+msgid "Игорь Лебедев"
+msgstr "Igor Lebedev"
+
+msgid "Хромает после долгой прогулки."
+msgstr "Limping after a long walk."
+
+msgid "1 жевательная таблетка утром"
+msgstr "1 chewable tablet in the morning"
+
+msgid "Курс 2 месяца для поддержки суставов."
+msgstr "A 2-month course to support the joints."
+
+msgid "Стал увереннее опираться на лапу."
+msgstr "He puts weight on the leg more confidently."

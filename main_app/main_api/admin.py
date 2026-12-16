@@ -36,6 +36,7 @@ class AdminPet(admin.ModelAdmin):
         "species",
         "breed",
         "birth_date",
+        "public_token",
         "created_at",
         "updated_at",
     ]
@@ -48,6 +49,7 @@ class AdminPet(admin.ModelAdmin):
         "created_at",
         "updated_at",
     ]
+    readonly_fields = ["public_token"]
 
     class Meta:
         model = Pet
@@ -100,13 +102,16 @@ class AdminHistory(admin.ModelAdmin):
         "title",
         "date",
         "time",
+        "clinic",
+        "doctor",
+        "dosage",
         "note",
         "vet_conclusion",
         "next_date",
         "done",
         "created_at",
     ]
-    search_fields = ["pet", "type", "title", "note", "created_at"]
+    search_fields = ["pet", "type", "title", "clinic", "doctor", "note", "created_at"]
     list_filter = ["pet", "type", "created_at", "date", "next_date", "done"]
 
     class Meta:
