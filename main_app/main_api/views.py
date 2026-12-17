@@ -443,17 +443,28 @@ class LoginView(View):
 
 
 class JudgeLoginView(View):
-    """Вход жюри без пароля: у каждого судьи свой аккаунт judge-<имя> с правами
-    администратора, повторный вход с тем же именем — в тот же аккаунт.
-    Выключается JUDGE_LOGIN_ENABLED=0."""
+    """Вход жюри по общему паролю из JUDGE_LOGIN_PASSWORD и любому имени:
+    у каждого судьи свой аккаунт judge-<имя> с правами администратора,
+    повторный вход с тем же именем — в тот же аккаунт.
+    Выключается JUDGE_LOGIN_ENABLED=0; без заданного пароля закрыт."""
 
     def post(self, request: HttpRequest):
         if not settings.JUDGE_LOGIN_ENABLED:
             return JsonResponse({"detail": _("Вход для жюри отключён.")}, status=403)
+        expected_password = settings.JUDGE_LOGIN_PASSWORD
+        if not expected_password:
+            logger.error("JUDGE_LOGIN_PASSWORD не задан — вход для жюри недоступен")
+            return JsonResponse({"detail": _("Вход для жюри не настроен.")}, status=403)
         try:
             data = _body(request)
         except ValueError:
             return bad_request(_("Некорректный JSON."))
+
+        password = data.get("password")
+        if not isinstance(password, str) or not constant_time_compare(
+            password, expected_password
+        ):
+            return JsonResponse({"detail": _("Неверный пароль жюри.")}, status=403)
 
         name = (data.get("name") or "").strip()
         slug = slugify(name, allow_unicode=True)

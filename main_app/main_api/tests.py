@@ -2570,17 +2570,26 @@ class TestPetPhoto:
 
 
 JUDGE = "/user/auth/judge"
+# Тестовый пароль жюри: в приложении он берётся только из окружения.
+JUDGE_PASSWORD = "test-judge-password-2026"
 
 
-def judge(client, name="Иван Петров"):
-    return client.post(JUDGE, {"name": name})
+@pytest.fixture
+def judge_password(settings):
+    settings.JUDGE_LOGIN_PASSWORD = JUDGE_PASSWORD
+    return JUDGE_PASSWORD
 
 
+def judge(client, name="Иван Петров", password=JUDGE_PASSWORD):
+    return client.post(JUDGE, {"name": name, "password": password})
+
+
+@pytest.mark.usefixtures("judge_password")
 class TestJudgeLogin:
     def test_route(self):
         assert reverse("judge_login") == JUDGE
 
-    def test_judge_logs_in_by_name_without_password(self, anon):
+    def test_judge_logs_in_by_name_and_password(self, anon):
         response = judge(anon)
         assert response.status_code == 200
         data = response.json()
@@ -2631,6 +2640,22 @@ class TestJudgeLogin:
         settings.JUDGE_LOGIN_ENABLED = False
         assert judge(anon).status_code == 403
         assert anon.get(ME).status_code == 401
+
+    @pytest.mark.parametrize("password", [None, "", "wrong"])
+    def test_rejects_wrong_or_missing_password(self, anon, password):
+        body = {"name": "Иван"}
+        if password is not None:
+            body["password"] = password
+        response = anon.post(JUDGE, body)
+        assert response.status_code == 403
+        assert anon.get(ME).status_code == 401
+        assert not get_user_model().objects.filter(username="judge-иван").exists()
+
+    def test_closed_when_password_not_configured(self, anon, settings):
+        settings.JUDGE_LOGIN_PASSWORD = ""
+        assert judge(anon).status_code == 403
+        assert anon.get(ME).status_code == 401
+        assert not get_user_model().objects.filter(is_staff=True).exists()
 
 
 # ---------- Демо-данные для жюри ----------
@@ -2745,6 +2770,7 @@ class TestSeedDemoCommand:
         assert "Аккаунтов жюри пока нет" in out.getvalue()
 
 
+@pytest.mark.usefixtures("judge_password")
 class TestJudgeDemoData:
     def test_judge_login_fills_new_account(self, anon):
         response = judge(anon, "Иван")
@@ -2894,11 +2920,11 @@ class TestLanguageSwitch:
         assert response.status_code == 200
         assert response.cookies[settings.LANGUAGE_COOKIE_NAME].value == "en"
 
-    def test_judge_login_in_english_creates_english_account(self):
+    def test_judge_login_in_english_creates_english_account(self, judge_password):
         client = Client(HTTP_ACCEPT_LANGUAGE="en")
         response = client.post(
             JUDGE,
-            data=json.dumps({"name": "John"}),
+            data=json.dumps({"name": "John", "password": judge_password}),
             content_type="application/json",
             HTTP_ACCEPT="application/json",
         )
