@@ -108,7 +108,11 @@ jobs:
           echo "IMAGE_NAME=$IMAGE_LC" >> $GITHUB_ENV
 
       - name: Deploy to Production Server via SSH
+        env:
+          JUDGE_LOGIN_PASSWORD: ${{ secrets.JUDGE_LOGIN_PASSWORD }}
         run: |
+          # Пароль жюри передаём на сервер в base64: спецсимволы не сломают shell
+          JUDGE_PASSWORD_B64="$(printf '%s' "$JUDGE_LOGIN_PASSWORD" | base64 | tr -d '\n')"
           eval $(ssh-agent -s)
           echo "${{ secrets.SSH_PRIVATE_KEY }}" | tr -d '\r' | ssh-add -
           ssh-add -l
@@ -136,6 +140,15 @@ jobs:
             sudo sed -i '/^DOMAIN=/d;/^FQDN=/d' .env 2>/dev/null || true
             printf '\nDOMAIN=%s\nFQDN=%s\n' '${{ secrets.DOMAIN }}' '${{ secrets.DOMAIN }}' >> .env
 
+            # Пароль жюри из секрета GitHub (если задан): обновляем строку в .env,
+            # пустой секрет не трогает уже прописанный на сервере пароль
+            if [ -n '$JUDGE_PASSWORD_B64' ]; then
+              sudo sed -i '/^JUDGE_LOGIN_PASSWORD=/d' .env 2>/dev/null || true
+              printf '\nJUDGE_LOGIN_PASSWORD=' >> .env
+              printf '%s' '$JUDGE_PASSWORD_B64' | base64 -d >> .env
+              printf '\n' >> .env
+            fi
+
             # Креды PostgreSQL пайплайн не создаёт: они должны быть в .env на сервере
             if ! grep -Eq '^DB_PASSWORD=.+' .env; then
               echo 'DB_PASSWORD не задан в ~/app/.env: добавьте DB_NAME, DB_USER и DB_PASSWORD' >&2
@@ -159,6 +172,9 @@ jobs:
 
             # --wait: дождаться healthcheck'ов db и server перед миграциями/exec
             sudo IMAGE_NAME=${{ env.IMAGE_NAME }} docker compose up -d --wait --wait-timeout 180 --remove-orphans
+            # env_file читается при создании контейнера: пересоздаём server,
+            # чтобы обновлённый .env (пароль жюри) применился даже без смены образа
+            sudo IMAGE_NAME=${{ env.IMAGE_NAME }} docker compose up -d --no-deps --force-recreate --wait --wait-timeout 60 server
             # Идемпотентное создание суперюзера из секретов: скрипт подаётся
             # на stdin manage.py shell, переменные прокидываются через -e
             sudo docker compose exec -T \

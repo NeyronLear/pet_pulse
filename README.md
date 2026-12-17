@@ -240,6 +240,7 @@ gunzip -c backups/db-20261216-030000.sql.gz | \
 3. `deploy` – на	push в `main`, по SSH на ВМ:
    - копирует `docker-compose.yml`, `nginx/`, `scripts/setup_ssl.sh`, `ensure_superuser.py` и `backup_db.sh` в `~/app`;
    - дописывает `DOMAIN`/`FQDN` в `.env` на сервере и запускает `setup_ssl.sh` – выпускает сертификат Let's Encrypt (certbot standalone, если его ещё нет);
+   - если задан секрет `JUDGE_LOGIN_PASSWORD`, обновляет его в `.env` на сервере (пароль в коде и репозитории не хранится);
    - проверяет, что в `.env` задан `DB_PASSWORD` (креды PostgreSQL пайплайн не создаёт – добавьте `DB_NAME`, `DB_USER`, `DB_PASSWORD` в `~/app/.env` один раз);
    - делает `docker compose pull`, бэкап текущей БД (если она уже запущена), затем `docker compose up -d --wait --remove-orphans`;
    - создаёт/обновляет суперюзера (`docker compose exec -T ... python manage.py shell < ensure_superuser.py`, секреты `SUPERUSER_USERNAME`, `SUPERUSER_EMAIL`, `SUPERUSER_PASSWORD`);
@@ -250,6 +251,7 @@ CI-секреты задаются в настройках репозитори�
 - `SERVER_IP`, `SERVER_USER`, `SSH_PRIVATE_KEY` – доступ к ВМ по SSH
 - `DOMAIN`, `LE_EMAIL` – домен и почта для Let's Encrypt
 - `SUPERUSER_USERNAME`, `SUPERUSER_EMAIL`, `SUPERUSER_PASSWORD` – дежурный админ
+- `JUDGE_LOGIN_PASSWORD` – пароль для входа жюри (без него вход закрыт)
 
 `GITHUB_TOKEN` для пуша в GHCR выдаётся автоматически.
 
