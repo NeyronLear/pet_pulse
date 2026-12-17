@@ -1,5 +1,6 @@
 services:
   server:
+    restart: unless-stopped
     environment:
       DB_HOST: db
       DB_PORT: "5432"
@@ -31,6 +32,7 @@ services:
       start_period: 60s
 
   db:
+    restart: unless-stopped
     image: postgres:17-alpine
     environment:
       POSTGRES_DB: ${DB_NAME:-django_db}
@@ -45,6 +47,7 @@ services:
       retries: 10
   
   nginx:
+    restart: unless-stopped
     image: nginx:1.29-alpine
     ports:
       - "80:80"

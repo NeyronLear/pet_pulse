@@ -129,7 +129,7 @@ docker build -t pet_pulse_1337:local .
 docker compose up
 ```
 
-При старте контейнер сам применяет миграции, собирает статику и запускает gunicorn на порту `8000`. Healthcheck проверяет `/user/test`. PostgreSQL поднимается сервисом `db` (`postgres:17-alpine`), данные БД лежат в named volume `pgdata`, медиа – в `media`.
+При старте контейнер сам применяет миграции, собирает статику и запускает gunicorn на порту `8000`. Healthcheck проверяет `/user/test`. PostgreSQL поднимается сервисом `db` (`postgres:17-alpine`), данные БД лежат в named volume `pgdata`, медиа – в `media`. Контейнеры запускаются с `restart: unless-stopped`: после перезагрузки ВМ или падения контейнера сервис поднимается сам. Nginx сжимает статику и JSON gzip, а хешированные файлы статики (`app.<hash>.js` из `ManifestStaticFilesStorage` в проде) кеширует на год как `immutable`; нехешированные файлы отдаются с `Cache-Control: no-cache`.
 
 Настроенный как в проде, compose также поднимает nginx на `80`/`443` (прокси на Django, выполняет `default.conf.template`). HTTPS-серверу nginx нужны сертификаты Let's Encrypt (`scripts/setup_ssl.sh` на сервере), без них сайт через compose не откроется.
 
@@ -220,6 +220,13 @@ CI (`.github/workflows/ci.yml`) прогоняет `pytest` на PostgreSQL 17 �
 - деплой делает бэкап перед обновлением, если база уже запущена;
 - cron на сервере – каждый день в 03:00 UTC;
 - вручную: `cd ~/app && sudo bash backup_db.sh`.
+
+Замер производительности с сети пользователя (размеры/сжатие/кеш статики и лёгкий нагрузочный тест):
+
+```bash
+python3 scripts/benchmark.py                    # прод по умолчанию
+python3 scripts/benchmark.py http://localhost/  # другой адрес
+```
 
 Восстановление (дамп с `--clean`, поэтому перезапишет таблицы; на время восстановления лучше остановить `server`):
 
