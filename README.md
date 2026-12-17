@@ -225,8 +225,9 @@ CI (`.github/workflows/ci.yml`) прогоняет `pytest` на PostgreSQL 17 �
 
 ```bash
 cd ~/app
+set -o pipefail
 gunzip -c backups/db-20261216-030000.sql.gz | \
-  docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+  sudo docker compose exec -T db sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
 ```
 
 Фото питомцев лежат в volume `media` и в дамп БД не входят – их нужно бэкапить отдельно (например, snapshot диска сервера).
@@ -242,7 +243,7 @@ gunzip -c backups/db-20261216-030000.sql.gz | \
    - дописывает `DOMAIN`/`FQDN` в `.env` на сервере и запускает `setup_ssl.sh` – выпускает сертификат Let's Encrypt (certbot standalone, если его ещё нет);
    - если задан секрет `JUDGE_LOGIN_PASSWORD`, обновляет его в `.env` на сервере (пароль в коде и репозитории не хранится);
    - проверяет, что в `.env` задан `DB_PASSWORD` (креды PostgreSQL пайплайн не создаёт – добавьте `DB_NAME`, `DB_USER`, `DB_PASSWORD` в `~/app/.env` один раз);
-   - делает `docker compose pull`, бэкап текущей БД (если она уже запущена), затем `docker compose up -d --wait --remove-orphans`;
+   - делает `docker compose pull`, бэкап текущей БД (если она уже запущена), затем поднимает `db`, пересоздаёт `server` (чтобы применился обновлённый `.env`, включая пароль жюри) и `nginx` с ожиданием healthcheck;
    - создаёт/обновляет суперюзера (`docker compose exec -T ... python manage.py shell < ensure_superuser.py`, секреты `SUPERUSER_USERNAME`, `SUPERUSER_EMAIL`, `SUPERUSER_PASSWORD`);
    - восстанавливает cron-задачи: в 03:00 UTC – бэкап БД, каждый час – `python manage.py send_reminders` (команда сама выбирает пользователей, у которых локально 08:00 или 20:00, и шлёт push-напоминания).
 
