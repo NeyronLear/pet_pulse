@@ -149,6 +149,23 @@ STATICFILES_DIRS = [BASE_DIR / "static"]
 
 STATIC_ROOT = BASE_DIR / "staticfiles"
 
+# В проде (DEBUG=False) имена статики получают хеш (app.<hash>.js):
+# nginx кеширует такие файлы навсегда, а после деплоя браузер сразу
+# получает новую версию. В DEBUG (тесты, локальная разработка) Django
+# отдаёт обычные имена и манифест не нужен.
+STORAGES = {
+    "default": {
+        "BACKEND": "django.core.files.storage.FileSystemStorage",
+    },
+    "staticfiles": {
+        "BACKEND": (
+            "django.contrib.staticfiles.storage.StaticFilesStorage"
+            if DEBUG
+            else "django.contrib.staticfiles.storage.ManifestStaticFilesStorage"
+        ),
+    },
+}
+
 # Загруженные файлы (фото питомцев).
 # С начальным слэшем: иначе photo.url получается относительным
 # («media/...») и браузер на /user/ склеивает его в /user/media/..., 404.

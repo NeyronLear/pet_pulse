@@ -13,10 +13,24 @@ server {
     # понятной ошибкой; 12МБ даёт допустимый запас на multipart-обвязку
     client_max_body_size 12m;
 
+    # Сжатие статики и JSON: app.js и стили уезжают в 3-4 раза меньше
+    gzip on;
+    gzip_vary on;
+    gzip_proxied any;
+    gzip_comp_level 5;
+    gzip_min_length 1024;
+    gzip_types text/plain text/css application/javascript application/json application/manifest+json image/svg+xml;
+
+    # Хешированные имена из ManifestStaticFilesStorage (app.<hash>.js):
+    # содержимое файла никогда не меняется, поэтому кешируем навсегда
+    location ~ "^/static/(.+\.[0-9a-f]{12}\.[A-Za-z0-9]+)$" {
+        alias /var/www/static/$1;
+        add_header Cache-Control "public, max-age=31536000, immutable";
+    }
+
     location /static/ {
         alias /var/www/static/;
-        # имена файлов без хеша: браузер должен сверяться с сервером (ETag),
-        # иначе после деплоя неделю работает старый app.js
+        # нехешированные файлы (например, иконка из manifest.json) сверяем с сервером
         add_header Cache-Control "no-cache";
     }
 
