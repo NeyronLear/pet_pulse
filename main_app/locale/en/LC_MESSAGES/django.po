@@ -416,6 +416,7 @@ msgstr "Username or email *"
 
 #: main_api/templates/main_api/index.html:38
 #: main_api/templates/main_api/index.html:60
+#: main_api/templates/main_api/index.html:81
 msgid "Пароль *"
 msgstr "Password *"
 
@@ -444,15 +445,15 @@ msgid "Зарегистрироваться"
 msgstr "Create account"
 
 #: main_api/templates/main_api/index.html:72
-#: main_api/templates/main_api/index.html:81
+#: main_api/templates/main_api/index.html:82
 msgid "Вход для жюри"
 msgstr "Judge sign-in"
 
-#: main_api/templates/main_api/index.html:74
+#: main_api/templates/main_api/index.html:75
 msgid "Ваше имя *"
 msgstr "Your name *"
 
-#: main_api/templates/main_api/index.html:78
+#: main_api/templates/main_api/index.html:84
 msgid "Войти как жюри"
 msgstr "Sign in as judge"
 
@@ -697,7 +698,15 @@ msgstr "Invalid username or password."
 msgid "Вход для жюри отключён."
 msgstr "Judge sign-in is disabled."
 
-#: main_api/views.py:440
+#: main_api/views.py:457
+msgid "Вход для жюри не настроен."
+msgstr "Judge sign-in is not configured."
+
+#: main_api/views.py:467
+msgid "Неверный пароль жюри."
+msgstr "Invalid judge password."
+
+#: main_api/views.py:472
 msgid "Введите имя (до 50 символов)."
 msgstr "Enter a name (up to 50 characters)."
 

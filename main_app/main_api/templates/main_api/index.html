@@ -77,6 +77,10 @@
             <label for="judge-name">{% trans "Ваше имя *" %}</label>
             <input id="judge-name" name="name" autocomplete="name" maxlength="50" required>
           </div>
+          <div class="field">
+            <label for="judge-password">{% trans "Пароль *" %}</label>
+            <input id="judge-password" name="password" type="password" autocomplete="current-password" required>
+          </div>
           <p class="error" aria-live="polite"></p>
           <button type="submit" class="button full">{% trans "Войти как жюри" %}</button>
         </form>

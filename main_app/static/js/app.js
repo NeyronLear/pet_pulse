@@ -2217,7 +2217,7 @@ handleAuthForm($("#login-form"), {
 });
 
 handleAuthForm($("#judge-form"), {
-  send: ({ name }) => auth.judgeLogin({ name: name.trim() }),
+  send: ({ name, password }) => auth.judgeLogin({ name: name.trim(), password }),
 });
 
 handleAuthForm($("#register-form"), {

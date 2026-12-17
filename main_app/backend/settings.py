@@ -12,8 +12,11 @@ load_dotenv()
 # SECURITY WARNING: keep the secret key used in production secret!
 SECRET_KEY = os.environ.get("SECRET_KEY", "fake")
 
-# Кнопка «Вход для жюри» хакатона (без пароля, с правами админа); 0 — выключить
+# Кнопка «Вход для жюри» хакатона (по паролю из JUDGE_LOGIN_PASSWORD, с правами
+# админа); 0 — выключить
 JUDGE_LOGIN_ENABLED = os.environ.get("JUDGE_LOGIN_ENABLED", "1") != "0"
+# Пароль жюри берётся только из окружения и в коде не хранится; пусто — вход закрыт
+JUDGE_LOGIN_PASSWORD = os.environ.get("JUDGE_LOGIN_PASSWORD", "")
 
 # Задан FQDN — Prod за nginx по HTTPS (flag Secure у cookie обязателен).
 # Не задан — локальный запуск по HTTP: с Secure-флагом браузер
