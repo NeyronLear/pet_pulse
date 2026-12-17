@@ -21,12 +21,14 @@ services:
           "CMD",
           "python",
           "-c",
-          "import urllib.request; urllib.request.urlopen('http://localhost:8000/user/test', timeout=2)"
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/user/test', timeout=5)"
         ]
       interval: 5s
-      timeout: 3s
-      retries: 10
-      start_period: 5s
+      timeout: 5s
+      retries: 12
+      # запас на миграции и collectstatic при старте: пока идёт start_period,
+      # провалы проверок не переводят контейнер в unhealthy
+      start_period: 60s
 
   db:
     image: postgres:17-alpine

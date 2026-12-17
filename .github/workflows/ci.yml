@@ -170,11 +170,15 @@ jobs:
               sudo bash backup_db.sh
             fi
 
-            # --wait: дождаться healthcheck'ов db и server перед миграциями/exec
-            sudo IMAGE_NAME=${{ env.IMAGE_NAME }} docker compose up -d --wait --wait-timeout 180 --remove-orphans
-            # env_file читается при создании контейнера: пересоздаём server,
-            # чтобы обновлённый .env (пароль жюри) применился даже без смены образа
-            sudo IMAGE_NAME=${{ env.IMAGE_NAME }} docker compose up -d --no-deps --force-recreate --wait --wait-timeout 60 server
+            # Сначала БД: if уже запущена — compose её не трогает, том pgdata сохраняется
+            sudo IMAGE_NAME=${{ env.IMAGE_NAME }} docker compose up -d --wait --wait-timeout 180 db
+            # env_file читается только при создании контейнера, поэтому server
+            # пересоздаём каждый деплой (--no-deps не трогает db): так новый
+            # пароль жюри из .env применяется, даже если образ не менялся
+            sudo IMAGE_NAME=${{ env.IMAGE_NAME }} docker compose up -d --no-deps --force-recreate --wait --wait-timeout 300 server
+            # nginx пересоздаём после server: он заново разрешает DNS-имя server
+            # и не кеширует адрес старого контейнера
+            sudo IMAGE_NAME=${{ env.IMAGE_NAME }} docker compose up -d --no-deps --force-recreate --wait --wait-timeout 120 --remove-orphans nginx
             # Идемпотентное создание суперюзера из секретов: скрипт подаётся
             # на stdin manage.py shell, переменные прокидываются через -e
             sudo docker compose exec -T \
